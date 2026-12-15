@@ -34,3 +34,18 @@ toolchain(
 )
 
 toolchain_test_suite(name = "toolchain_tests")
+
+cc_thrift_toolchain(
+    name = "fake_cc_thrift_apache",
+    generator = "cpp",
+    include_prefix_option = "",
+    output_dir = "gen-cpp",
+    runtime = [":fake_runtime"],
+)
+
+toolchain(
+    name = "fake_cc_thrift_apache_toolchain",
+    toolchain = ":fake_cc_thrift_apache",
+    toolchain_type = "//cc:toolchain_type",
+    visibility = ["//tests:__subpackages__"],
+)
