@@ -27,6 +27,14 @@ cc_thrift_library(
 
 Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/shapes_types.h"`.
 
+## Requirements
+
+- Bazel 8.0.1 or later, with Bzlmod. The tests and `e2e/fbthrift` run on 8.0.1, 8.x and 9.x.
+- `rules_cc` 0.2.17 or later: earlier versions do not load with Bazel 9.
+- `bazel_skylib` 1.7.1 or later, the version that `rules_cc` 0.2.17 asks for. In this
+  repository the dev dependencies resolve it to 1.8, so the floor is checked by forcing 1.7.1
+  with Bazel 8; with Bazel 9 the `rules_cc` graph itself needs 1.8.
+
 ## API
 
 | File | Symbols | Reference |
