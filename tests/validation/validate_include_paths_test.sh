@@ -57,10 +57,20 @@ check same_file_two_owners pass "" \
   . a --sources a/s.thrift //a:one a/s.thrift //a:two
 check nested_roots pass "" \
   a a/b --sources a/b/c.thrift //a:l x/c.thrift //x:l
-check incomplete_pair fail "is not a parameter file of include roots, --sources and source and owner pairs" \
+check incomplete_pair fail "is not a parameter file of include roots, --sources and source and owner pairs, and --headers and header and owner pairs" \
   . a --sources a/s.thrift
-check no_sources fail "is not a parameter file of include roots, --sources and source and owner pairs" \
+check no_sources fail "is not a parameter file of include roots, --sources and source and owner pairs, and --headers and header and owner pairs" \
   . a
+check header_clash fail "//a:l and //b:m both generate the C++ headers gen-cpp2/x_*.h" \
+  a b --sources a/x.thrift //a:l --headers gen-cpp2/x //b:m gen-cpp2/x //a:l
+check header_same_owner pass "" \
+  . --sources a/x.thrift //a:l --headers a/gen-cpp2/x //a:l a/gen-cpp2/x //a:l
+check headers_only_union fail "//a:l and //b:m both generate the C++ headers gen-cpp2/x_*.h" \
+  --sources --headers gen-cpp2/x //a:l gen-cpp2/y //b:m gen-cpp2/x //b:m
+check headers_only_distinct pass "" \
+  --sources --headers gen-cpp2/x //a:l gen-cpp2/y //b:m
+check incomplete_header_pair fail "is not a parameter file of include roots, --sources and source and owner pairs, and --headers and header and owner pairs" \
+  . --sources a/x.thrift //a:l --headers gen-cpp2/x
 
 {
   printf '%s\n' .
@@ -74,6 +84,13 @@ check no_sources fail "is not a parameter file of include roots, --sources and s
   while [ "$file" -lt 20000 ]; do
     root=$((file % 200))
     printf 'pkg/root%s/dir%s/file_%s.thrift\n@@//pkg/root%s:lib%s_thrift\n' "$root" "$((file % 7))" "$file" "$root" "$file"
+    file=$((file + 1))
+  done
+  printf '%s\n' --headers
+  file=0
+  while [ "$file" -lt 20000 ]; do
+    root=$((file % 200))
+    printf 'dir%s/gen-cpp2/file_%s\n@@//pkg/root%s:lib%s_thrift\n' "$((file % 7))" "$file" "$root" "$file"
     file=$((file + 1))
   done
 } > "$work/params"

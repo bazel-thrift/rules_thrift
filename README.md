@@ -37,7 +37,8 @@ Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/s
   package, or one that starts with `/` for a path from the repository root.
 - Generated headers follow the `include` path: `<path under the include root>/gen-cpp2/<file>`.
   With an include root of their own, files of different packages can generate the same header
-  path. `cc_thrift_library` fails when two libraries in its deps do; a C++ target that depends
+  path. A validation action fails when two libraries do in the closure of one library, or in
+  the deps of one `cc_thrift_library`; `--norun_validations` skips it. A C++ target that depends
   on two `cc_thrift_library` targets is not checked, so give `.thrift` files unique paths under
   include roots that one consumer brings together.
 - An `include` path must name one file across the include roots of a library and its deps:
@@ -78,8 +79,10 @@ Any depset order works for the fields of `ThriftInfo`.
 ## Variants
 
 `cc_thrift_aspect(name = ..., thrift_toolchain_type = ..., cc_thrift_toolchain_type = ...)`
-returns an aspect for another pair of toolchain types; `cc_thrift_library_rule` turns it into a
-rule. Each variant writes under `_cc_thrift_<name>` in each package, so a build can use several
+returns an aspect for another pair of toolchain types; `cc_thrift_library_rule(aspect,
+cc_thrift_toolchain_type)` turns it into a rule. Pass it the same `cc_thrift_toolchain_type`, as
+a `Label`: the rule runs the validator of that toolchain, and fails in analysis when a dep was
+generated with another type. Each variant writes under `_cc_thrift_<name>` in each package, so a build can use several
 thrift compilers. `name` must match `[a-z0-9_]+`, and `cc` belongs to the default aspect. Two
 variants with the same name declare the same outputs, and Bazel reports conflicting actions.
 Two variants cannot be applied on the same aspect path: a rule of your own that puts both on one
@@ -113,6 +116,9 @@ for the execution platform, so that platform needs a C++ toolchain. Where it has
 example with a prebuilt compiler and only a target C++ toolchain, set a prebuilt validator. It
 runs as `<tool> <output> <param file>`. The param file has one entry per line: the include
 roots (`.` for the repository root), then `--sources`, then a source path and its owner label
-for every `.thrift` file of the closure. The tool reports each include path that names two
-files on stderr and exits non-zero, or writes an empty `<output>` and exits 0. It exits non-zero
-on a file of another shape.
+for every `.thrift` file of the closure, then `--headers`, then a generated header path without
+its `_types.h`-style suffix and its owner label for every `.thrift` file. `cc_thrift_library`
+sends no roots and no sources, only headers. The tool reports on stderr each include path that
+names two files and each header path that two libraries generate, and exits non-zero, or writes
+an empty `<output>` and exits 0. It exits non-zero on a file of another shape. The format is
+fixed with 0.1.0; until then, use a validator built from the same version of rules_thrift.

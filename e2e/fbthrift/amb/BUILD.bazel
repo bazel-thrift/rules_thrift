@@ -1,3 +1,4 @@
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_library")
 load("@rules_thrift//thrift:defs.bzl", "thrift_library")
 load("//cc:foreign.bzl", "thrift_archives")
 
@@ -41,4 +42,13 @@ thrift_archives(
     name = "external_user_archives",
     tags = ["manual"],
     deps = [":external_user_thrift"],
+)
+
+cc_thrift_library(
+    name = "left_and_right_cc",
+    tags = ["manual"],
+    deps = [
+        ":left_thrift",
+        ":right_thrift",
+    ],
 )

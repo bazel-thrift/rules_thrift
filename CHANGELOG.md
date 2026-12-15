@@ -10,6 +10,8 @@
 - `thrift_library` defaults `strip_include_prefix` to `/`, the repository root: `include` statements of libraries that used the default now start with the package path. Use `strip_include_prefix = "."` to keep the package as the include root. Gazelle writes `"."` where it used to leave the attribute out.
 - `cc_thrift_library` generates each `.thrift` file into one directory, `_cc_thrift/<target>/<file>/gen/<prefix>/<output_dir>`, by running the compiler directly instead of a bash script. The `srcs` and `hdrs` directories are gone, and `CcThriftInfo.generated_sources` holds one directory per file.
 - With an include root other than the repository root, `cc_thrift_library` generates the headers of a file at its include root as `gen-cpp2/<file>.h`, without the package, so that includes without a directory across packages resolve. It fails when two libraries in its deps generate the same header paths.
+- Two libraries that generate the same header paths fail the build in a validation action instead of in analysis, so `--norun_validations` skips the check. The C++ aspect runs it on the closure of each library, so other rules that attach `default_cc_thrift_aspect` get it too, and `cc_thrift_library` runs it on the union of its deps.
+- `cc_thrift_library_rule` takes the `cc_thrift_toolchain_type` of its aspect as a second, required argument, and fails in analysis when a dep was generated with another type.
 
 ### Added
 

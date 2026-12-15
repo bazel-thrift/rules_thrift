@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <string>
@@ -37,6 +38,19 @@ class IncludePathChecker {
     }
   }
 
+  void AddHeader(const std::string& stem, const std::string& owner) {
+    auto inserted = header_owners_.emplace(stem, owner);
+    const std::string& first = inserted.first->second;
+    if (inserted.second || first == owner) {
+      return;
+    }
+    std::fprintf(stderr,
+                 "%s and %s both generate the C++ headers %s_*.h, so an include of one can resolve to the other. "
+                 "Give their .thrift files different paths under their include roots.\n",
+                 std::min(first, owner).c_str(), std::max(first, owner).c_str(), stem.c_str());
+    ok_ = false;
+  }
+
   bool ok() const { return ok_; }
 
  private:
@@ -58,6 +72,7 @@ class IncludePathChecker {
   bool ok_ = true;
   std::unordered_set<std::string> roots_;
   std::unordered_map<std::string, Origin> seen_;
+  std::unordered_map<std::string, std::string> header_owners_;
 };
 
 bool ReadParamFile(const char* path, IncludePathChecker& checker) {
@@ -67,7 +82,12 @@ bool ReadParamFile(const char* path, IncludePathChecker& checker) {
   }
   std::string line;
   bool in_sources = false;
+  bool in_headers = false;
   while (std::getline(params, line)) {
+    if (in_sources && !in_headers && line == "--headers") {
+      in_headers = true;
+      continue;
+    }
     if (!in_sources) {
       if (line == "--sources") {
         in_sources = true;
@@ -80,7 +100,11 @@ bool ReadParamFile(const char* path, IncludePathChecker& checker) {
     if (!std::getline(params, owner)) {
       return false;
     }
-    checker.AddSource(line, owner);
+    if (in_headers) {
+      checker.AddHeader(line, owner);
+    } else {
+      checker.AddSource(line, owner);
+    }
   }
   return in_sources;
 }
@@ -94,7 +118,7 @@ int main(int argc, char** argv) {
   }
   IncludePathChecker checker;
   if (!ReadParamFile(argv[2], checker)) {
-    std::fprintf(stderr, "%s is not a parameter file of include roots, --sources and source and owner pairs\n", argv[2]);
+    std::fprintf(stderr, "%s is not a parameter file of include roots, --sources and source and owner pairs, and --headers and header and owner pairs\n", argv[2]);
     return 1;
   }
   if (!checker.ok()) {

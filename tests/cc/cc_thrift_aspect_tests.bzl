@@ -198,24 +198,53 @@ def _test_header_clash_between_deps(name):
         name = name + "_subject",
         deps = ["//tests/cc/clash_a:common_thrift", "//tests/cc/clash_b:common_thrift"],
     )
-    _aspect_test(name, _test_header_clash_impl, name + "_subject", expect_failure = True)
+    _aspect_test(name, _test_header_clash_between_deps_impl, name + "_subject")
+
+def _test_header_clash_between_deps_impl(env, target):
+    action = env.expect.that_target(target).action_named("ThriftCcValidateIncludePaths")
+    argv = action.actual.argv
+    env.expect.that_str(argv[0]).contains("tests/toolchains/fake_validator.sh")
+    env.expect.that_collection(argv[argv.index("--sources") + 1:argv.index("--headers")]).contains_exactly([])
+    _expect_shared_header_owners(env, argv)
+    env.expect.that_target(target).output_group("_validation").contains_exactly([
+        "tests/cc/_cc_thrift_library/test_header_clash_between_deps_subject.header_paths",
+        "tests/cc/clash_a/_cc_thrift_cc/common_thrift.include_paths",
+        "tests/cc/clash_b/_cc_thrift_cc/common_thrift.include_paths",
+    ])
 
 def _test_header_clash_through_thrift_deps(name):
     util.helper_target(
         thrift_library,
-        name = name + "_thrift",
+        name = name + "_subject",
         srcs = ["default.thrift"],
         deps = ["//tests/cc/clash_a:common_thrift", "//tests/cc/clash_b:common_thrift"],
     )
-    util.helper_target(cc_thrift_library, name = name + "_subject", deps = [name + "_thrift"])
-    _aspect_test(name, _test_header_clash_impl, name + "_subject", expect_failure = True)
+    _aspect_test(name, _test_header_clash_through_thrift_deps_impl, name + "_subject")
 
-def _test_header_clash_impl(env, target):
-    env.expect.that_target(target).failures().contains_predicate(matching.all(
-        matching.str_matches("*gen-cpp2/common_*.h*"),
-        matching.str_matches("*//tests/cc/clash_a:common_thrift*"),
-        matching.str_matches("*//tests/cc/clash_b:common_thrift*"),
-    ))
+def _test_header_clash_through_thrift_deps_impl(env, target):
+    _expect_shared_header_owners(env, env.expect.that_target(target).action_named("ThriftCcValidateIncludePaths").actual.argv)
+
+def _expect_shared_header_owners(env, argv):
+    pairs = argv[argv.index("--headers") + 1:]
+    owners = {}
+    for index in range(0, len(pairs), 2):
+        owners.setdefault(pairs[index], []).append(pairs[index + 1])
+    shared = {stem: sorted(labels) for stem, labels in owners.items() if len(labels) > 1}
+    env.expect.that_dict(shared).contains_exactly({
+        "gen-cpp2/common": [
+            str(Label("//tests/cc/clash_a:common_thrift")),
+            str(Label("//tests/cc/clash_b:common_thrift")),
+        ],
+    })
+
+def _test_single_dep_validates_through_its_aspect(name):
+    util.helper_target(cc_thrift_library, name = name + "_subject", deps = ["//tests/cc/clash_a:common_thrift"])
+    _aspect_test(name, _test_single_dep_validates_through_its_aspect_impl, name + "_subject")
+
+def _test_single_dep_validates_through_its_aspect_impl(env, target):
+    env.expect.that_target(target).output_group("_validation").contains_exactly([
+        "tests/cc/clash_a/_cc_thrift_cc/common_thrift.include_paths",
+    ])
 
 def _test_header_clash_across_closures(name):
     util.helper_target(cc_thrift_library, name = name + "_a", deps = ["//tests/cc/clash_a:common_thrift"])
@@ -313,13 +342,20 @@ def _test_include_path_validation(name):
 def _test_include_path_validation_impl(env, target):
     action = env.expect.that_target(target).action_named("ThriftCcValidateIncludePaths")
     argv = action.actual.argv
-    sources = argv[argv.index("--sources") + 1:]
+    sources = argv[argv.index("--sources") + 1:argv.index("--headers")]
+    headers = argv[argv.index("--headers") + 1:]
     roots = argv[argv.index("--sources") - 2:argv.index("--sources")]
     env.expect.that_collection(roots).contains_exactly([".", "tests/cc/many"])
     env.expect.that_collection(sources).contains_exactly([
         "tests/cc/default.thrift",
         str(Label("//tests/cc:test_include_path_validation_subject")),
         "tests/cc/many/m1.thrift",
+        str(Label("//tests/cc:test_include_path_validation_dep")),
+    ])
+    env.expect.that_collection(headers).contains_exactly([
+        "tests/cc/gen-cpp2/default",
+        str(Label("//tests/cc:test_include_path_validation_subject")),
+        "gen-cpp2/m1",
         str(Label("//tests/cc:test_include_path_validation_dep")),
     ])
     env.expect.that_str(argv[0]).contains("tests/toolchains/fake_validator.sh")
@@ -351,6 +387,7 @@ def cc_thrift_aspect_test_suite(name):
             _test_header_clash_between_deps,
             _test_header_clash_through_thrift_deps,
             _test_header_clash_across_closures,
+            _test_single_dep_validates_through_its_aspect,
             _test_same_basename,
             _test_foreign_rule_shares_outputs,
             _test_include_path_validation,
