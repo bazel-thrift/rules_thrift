@@ -35,6 +35,11 @@ Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/s
   root, as for `proto_library` imports, so a file includes `<package>/common.thrift`.
   `strip_include_prefix` names another root: `"."` for the package, a path relative to the
   package, or one that starts with `/` for a path from the repository root.
+- Generated headers follow the `include` path: `<path under the include root>/gen-cpp2/<file>`.
+  With an include root of their own, files of different packages can generate the same header
+  path. `cc_thrift_library` fails when two libraries in its deps do; a C++ target that depends
+  on two `cc_thrift_library` targets is not checked, so give `.thrift` files unique paths under
+  include roots that one consumer brings together.
 - `ThriftInfo` carries the transitive sources and include roots as depsets. No rule flattens
   them; they reach the compiler through `Args.add_all`.
 - Code is generated once per `thrift_library`, from its own sources. Two language targets that

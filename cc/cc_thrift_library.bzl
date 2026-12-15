@@ -19,20 +19,27 @@ CcThriftInfo = provider(
     },
 )
 
+_GeneratedHeadersInfo = provider(
+    doc = "The C++ header paths generated in the closure of a thrift_library, to find two libraries that generate the same ones.",
+    fields = {
+        "headers": "depset[tuple[str, str]]: (header path without the _types.h-style suffix, label of the thrift_library).",
+    },
+)
+
 def _output_dir(ctx):
     cc_thrift_type = ctx.attr._cc_thrift_toolchain_type.label
     return _DEFAULT_OUTPUT_DIR if cc_thrift_type == _CC_THRIFT_TOOLCHAIN else "%s_%s" % (_DEFAULT_OUTPUT_DIR, cc_thrift_type.name)
 
-def _header_prefix(ctx, info, src):
+def _header_prefix(info, src):
     src_dir = paths.dirname(src.path)
-    if src_dir == info.include_root:
-        return ctx.label.package
     if info.include_root == ".":
         return src_dir
+    if src_dir == info.include_root:
+        return ""
     return paths.relativize(src_dir, info.include_root)
 
 def _generate(ctx, thrift, cc_thrift, info, src):
-    header_prefix = _header_prefix(ctx, info, src)
+    header_prefix = _header_prefix(info, src)
     include_relative = paths.join(header_prefix, cc_thrift.output_dir)
     gen_root = "%s/%s/%s/gen" % (_output_dir(ctx), ctx.label.name, paths.replace_extension(src.basename, ""))
     out_tree = ctx.actions.declare_directory(paths.join(gen_root, include_relative))
@@ -57,7 +64,11 @@ def _generate(ctx, thrift, cc_thrift, info, src):
         mnemonic = "ThriftCcGen",
         progress_message = "Generating C++ from %{label} " + src.short_path,
     )
-    return struct(tree = out_tree, include_dir = include_dir)
+    return struct(
+        tree = out_tree,
+        include_dir = include_dir,
+        header_stem = paths.join(include_relative, paths.replace_extension(src.basename, "")),
+    )
 
 def _cc_thrift_aspect_impl(target, ctx):
     info = target[ThriftInfo]
@@ -95,7 +106,11 @@ def _cc_thrift_aspect_impl(target, ctx):
         disallow_dynamic_library = True,
     )
     library = linking_outputs.library_to_link
-    return [CcThriftInfo(
+    headers = _GeneratedHeadersInfo(headers = depset(
+        [(output.header_stem, str(ctx.label)) for output in generated],
+        transitive = [dep[_GeneratedHeadersInfo].headers for dep in ctx.rule.attr.deps],
+    ))
+    return [headers, CcThriftInfo(
         cc_info = CcInfo(
             compilation_context = compilation_context,
             linking_context = linking_context,
@@ -135,7 +150,19 @@ def cc_thrift_aspect(thrift_toolchain_type = _THRIFT_TOOLCHAIN, cc_thrift_toolch
         fragments = ["cpp"],
     )
 
+def _fail_on_shared_header_paths(deps):
+    owners = {}
+    for stem, owner in depset(transitive = [dep[_GeneratedHeadersInfo].headers for dep in deps]).to_list():
+        first = owners.setdefault(stem, owner)
+        if first != owner:
+            fail("%s and %s both generate the C++ headers %s_*.h, so an include of one can resolve to the other. Give their .thrift files different paths under their include roots." % (
+                min(first, owner),
+                max(first, owner),
+                stem,
+            ))
+
 def _cc_thrift_library_impl(ctx):
+    _fail_on_shared_header_paths(ctx.attr.deps)
     cc_info = cc_common.merge_cc_infos(direct_cc_infos = [dep[CcThriftInfo].cc_info for dep in ctx.attr.deps])
     return [
         DefaultInfo(files = depset(transitive = [dep[CcThriftInfo].archives for dep in ctx.attr.deps])),
@@ -159,9 +186,10 @@ def cc_thrift_library_rule(aspect):
 Code is generated and compiled once per thrift_library in the graph, so two targets of the same
 rule that reach the same thrift_library share its objects. Headers are included as
 <prefix>/<output_dir of the toolchain>/<file>. The prefix is the directory of the .thrift file
-relative to its include root, so it matches the paths that `include` statements use; for a
-file at the include root it is the thrift_library's package. For example,
-#include "schemas/gen-cpp2/ads_types.h".
+relative to its include root, so it matches the paths that `include` statements use; a file at
+its include root has no prefix. With the default include root, the repository root, the prefix
+is the package, for example #include "schemas/gen-cpp2/ads_types.h". Two libraries in the deps
+of one cc_thrift_library must not generate the same header paths.
 """,
         attrs = {
             "deps": attr.label_list(
