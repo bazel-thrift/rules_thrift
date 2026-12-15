@@ -1,0 +1,7 @@
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "ext_clash_thrift",
+    srcs = ["ext_clash.thrift"],
+    visibility = ["//visibility:public"],
+)

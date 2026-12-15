@@ -6,6 +6,12 @@ local_path_override(
     path = "../..",
 )
 
+bazel_dep(name = "ext_idl")
+local_path_override(
+    module_name = "ext_idl",
+    path = "../ext_idl",
+)
+
 bazel_dep(name = "fbthrift", version = "2026.05.18.00")
 bazel_dep(name = "googletest", version = "1.17.0")
 bazel_dep(name = "libaio", version = "0.3.113.bcr.1")

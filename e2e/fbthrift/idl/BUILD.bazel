@@ -21,3 +21,9 @@ cc_library(
     name = "common_thrift__cc_thrift",
     srcs = ["named_like_the_old_compile_name.cc"],
 )
+
+thrift_library(
+    name = "ext_clash_thrift",
+    srcs = ["ext_clash.thrift"],
+    visibility = ["//amb:__pkg__"],
+)
