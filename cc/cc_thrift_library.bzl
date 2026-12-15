@@ -40,7 +40,7 @@ def _generate(ctx, thrift, cc_thrift, info, src):
 
     options = cc_thrift.generator_options + info.generator_options.get(cc_thrift.generator, [])
     if cc_thrift.include_prefix_option:
-        options = options + [cc_thrift.include_prefix_option.format(prefix = header_prefix)]
+        options = options + [cc_thrift.include_prefix_option.format(prefix = header_prefix or ".")]
     args = ctx.actions.args()
     args.add_all(thrift.compiler_flags)
     args.add("--gen", "%s:%s" % (cc_thrift.generator, ",".join(options)) if options else cc_thrift.generator)
