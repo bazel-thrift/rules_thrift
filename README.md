@@ -49,6 +49,14 @@ Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/s
 - `generator_options` apply to the library they are set on, not to its deps.
 - `cc_deps` names the C++ libraries that `cpp_include` statements need.
 
+## Variants
+
+`cc_thrift_aspect(name = ..., thrift_toolchain_type = ..., cc_thrift_toolchain_type = ...)`
+returns an aspect for another pair of toolchain types; `cc_thrift_library_rule` turns it into a
+rule. Each variant writes under `_cc_thrift_<name>` in each package, so a build can use several
+thrift compilers. `name` must match `[a-z0-9_]+`, and `cc` belongs to the default aspect. Two
+variants with the same name declare the same outputs, and Bazel reports conflicting actions.
+
 ## Toolchains
 
 | Type | Rule | Provides |

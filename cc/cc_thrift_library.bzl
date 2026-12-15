@@ -8,7 +8,8 @@ load("//thrift:providers.bzl", "ThriftInfo")
 
 _THRIFT_TOOLCHAIN = Label("//thrift:toolchain_type")
 _CC_THRIFT_TOOLCHAIN = Label("//cc:toolchain_type")
-_DEFAULT_OUTPUT_DIR = "_cc_thrift"
+_DEFAULT_ASPECT_NAME = "cc"
+_ASPECT_NAME_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789_"
 
 CcThriftInfo = provider(
     doc = "The C++ library generated for one thrift_library, linked with the ones for its deps.",
@@ -26,9 +27,23 @@ _GeneratedHeadersInfo = provider(
     },
 )
 
+def aspect_name_error(name):
+    """Returns why name cannot name a cc_thrift_aspect, or "" when it can.
+
+    Args:
+        name: the name passed to cc_thrift_aspect.
+
+    Returns:
+        An error message, or "".
+    """
+    if not name or name.strip(_ASPECT_NAME_CHARACTERS):
+        return "cc_thrift_aspect name %r must match [a-z0-9_]+" % name
+    if name == _DEFAULT_ASPECT_NAME:
+        return "cc_thrift_aspect name %r is reserved for default_cc_thrift_aspect" % name
+    return ""
+
 def _output_dir(ctx):
-    cc_thrift_type = ctx.attr._cc_thrift_toolchain_type.label
-    return _DEFAULT_OUTPUT_DIR if cc_thrift_type == _CC_THRIFT_TOOLCHAIN else "%s_%s" % (_DEFAULT_OUTPUT_DIR, cc_thrift_type.name)
+    return "_cc_thrift_" + ctx.attr._aspect_name
 
 def _header_prefix(info, src):
     src_dir = paths.dirname(src.path)
@@ -41,7 +56,8 @@ def _header_prefix(info, src):
 def _generate(ctx, thrift, cc_thrift, info, src):
     header_prefix = _header_prefix(info, src)
     include_relative = paths.join(header_prefix, cc_thrift.output_dir)
-    gen_root = "%s/%s/%s/gen" % (_output_dir(ctx), ctx.label.name, paths.replace_extension(src.basename, ""))
+    source_relative = src.path if info.include_root == "." else paths.relativize(src.path, info.include_root)
+    gen_root = "%s/%s/%s/gen" % (_output_dir(ctx), ctx.label.name, paths.replace_extension(source_relative, ""))
     out_tree = ctx.actions.declare_directory(paths.join(gen_root, include_relative))
     include_dir = out_tree.path[:-len(include_relative) - 1] if include_relative else out_tree.path
 
@@ -86,7 +102,7 @@ def _cc_thrift_aspect_impl(target, ctx):
         unsupported_features = ctx.disabled_features,
     )
     compilation_context, compilation_outputs = cc_common.compile(
-        name = "%s_%s" % (ctx.label.name, _output_dir(ctx)),
+        name = "%s/%s" % (_output_dir(ctx), ctx.label.name),
         actions = ctx.actions,
         feature_configuration = feature_configuration,
         cc_toolchain = cc_toolchain,
@@ -97,7 +113,7 @@ def _cc_thrift_aspect_impl(target, ctx):
         compilation_contexts = [dep.compilation_context for dep in deps],
     )
     linking_context, linking_outputs = cc_common.create_linking_context_from_compilation_outputs(
-        name = "%s_%s" % (ctx.label.name, _output_dir(ctx)),
+        name = "%s/%s" % (_output_dir(ctx), ctx.label.name),
         actions = ctx.actions,
         feature_configuration = feature_configuration,
         cc_toolchain = cc_toolchain,
@@ -122,25 +138,12 @@ def _cc_thrift_aspect_impl(target, ctx):
         ),
     )]
 
-def cc_thrift_aspect(thrift_toolchain_type = _THRIFT_TOOLCHAIN, cc_thrift_toolchain_type = _CC_THRIFT_TOOLCHAIN):
-    """Returns an aspect that generates C++ with the toolchains of the given types.
-
-    Assign the result to a global in a .bzl file and pass it to cc_thrift_library_rule.
-    Each pair of toolchain types is a variant: it generates into its own directory, so one
-    build can use several thrift compilers. The output directory is _cc_thrift for the default
-    types, and _cc_thrift_<name of cc_thrift_toolchain_type> otherwise.
-
-    Args:
-        thrift_toolchain_type: the toolchain type of the thrift compiler.
-        cc_thrift_toolchain_type: the toolchain type of the C++ generator and runtime.
-
-    Returns:
-        An aspect.
-    """
+def _cc_thrift_aspect(name, thrift_toolchain_type, cc_thrift_toolchain_type):
     return aspect(
         implementation = _cc_thrift_aspect_impl,
         attr_aspects = ["deps"],
         attrs = {
+            "_aspect_name": attr.string(default = name),
             "_cc_thrift_toolchain_type": attr.label(default = cc_thrift_toolchain_type),
             "_thrift_toolchain_type": attr.label(default = thrift_toolchain_type),
         },
@@ -149,6 +152,28 @@ def cc_thrift_aspect(thrift_toolchain_type = _THRIFT_TOOLCHAIN, cc_thrift_toolch
         toolchains = [str(thrift_toolchain_type), str(cc_thrift_toolchain_type)] + use_cpp_toolchain(),
         fragments = ["cpp"],
     )
+
+def cc_thrift_aspect(name, thrift_toolchain_type = _THRIFT_TOOLCHAIN, cc_thrift_toolchain_type = _CC_THRIFT_TOOLCHAIN):
+    """Returns an aspect that generates C++ with the toolchains of the given types.
+
+    Assign the result to a global in a .bzl file and pass it to cc_thrift_library_rule.
+    Each aspect is a variant: it generates into _cc_thrift_<name> in each package, so one build
+    can use several thrift compilers. Two aspects with the same name declare the same outputs,
+    and Bazel reports conflicting actions.
+
+    Args:
+        name: the name of the variant, matching [a-z0-9_]+. "cc" is reserved for
+            default_cc_thrift_aspect.
+        thrift_toolchain_type: the toolchain type of the thrift compiler.
+        cc_thrift_toolchain_type: the toolchain type of the C++ generator and runtime.
+
+    Returns:
+        An aspect.
+    """
+    error = aspect_name_error(name)
+    if error:
+        fail(error)
+    return _cc_thrift_aspect(name, thrift_toolchain_type, cc_thrift_toolchain_type)
 
 def _fail_on_shared_header_paths(deps):
     owners = {}
@@ -203,6 +228,6 @@ of one cc_thrift_library must not generate the same header paths.
         provides = [CcInfo],
     )
 
-default_cc_thrift_aspect = cc_thrift_aspect()
+default_cc_thrift_aspect = _cc_thrift_aspect(_DEFAULT_ASPECT_NAME, _THRIFT_TOOLCHAIN, _CC_THRIFT_TOOLCHAIN)
 
 cc_thrift_library = cc_thrift_library_rule(default_cc_thrift_aspect)
