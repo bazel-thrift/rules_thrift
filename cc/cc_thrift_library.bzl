@@ -5,7 +5,7 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolcha
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//thrift:providers.bzl", "ThriftInfo")
-load(":providers.bzl", "CcThriftInfo")
+load(":providers.bzl", "CcThriftHintInfo", "CcThriftInfo")
 
 _THRIFT_TOOLCHAIN = Label("//thrift:toolchain_type")
 _CC_THRIFT_TOOLCHAIN = Label("//cc:toolchain_type")
@@ -77,13 +77,38 @@ def _generate(ctx, thrift, cc_thrift, info, src):
         header_stem = paths.join(include_relative, paths.replace_extension(src.basename, "")),
     )
 
+def _thrift_deps(target, ctx):
+    deps = getattr(ctx.rule.attr, "deps", [])
+    if type(deps) != "list":
+        fail("%s (%s): a target that provides ThriftInfo must name its thrift deps in a list attribute called deps, got %s" % (
+            target.label,
+            ctx.rule.kind,
+            type(deps),
+        ))
+    thrift_deps = []
+    for dep in deps:
+        if CcThriftInfo in dep:
+            thrift_deps.append(dep)
+        elif ThriftInfo in dep:
+            fail("%s provides ThriftInfo but the C++ aspect did not visit it: its rule must declare provides = [ThriftInfo]" % dep.label)
+    return thrift_deps
+
+def _hint_cc_infos(ctx):
+    return [hint[CcThriftHintInfo].cc_info for hint in ctx.rule.attr.aspect_hints if CcThriftHintInfo in hint]
+
 def _cc_thrift_aspect_impl(target, ctx):
     info = target[ThriftInfo]
+    thrift_deps = _thrift_deps(target, ctx)
     thrift = ctx.toolchains[ctx.attr._thrift_toolchain_type.label].thrift
     cc_thrift = ctx.toolchains[ctx.attr._cc_thrift_toolchain_type.label].cc_thrift
 
     generated = [_generate(ctx, thrift, cc_thrift, info, src) for src in info.direct_sources]
-    deps = [dep[CcThriftInfo].cc_info for dep in ctx.rule.attr.deps] + [dep[CcInfo] for dep in ctx.rule.attr.cc_deps] + [cc_thrift.runtime]
+    deps = (
+        [dep[CcThriftInfo].cc_info for dep in thrift_deps] +
+        [dep[CcInfo] for dep in getattr(ctx.rule.attr, "cc_deps", [])] +
+        _hint_cc_infos(ctx) +
+        [cc_thrift.runtime]
+    )
 
     cc_toolchain = find_cc_toolchain(ctx)
     feature_configuration = cc_common.configure_features(
@@ -115,7 +140,7 @@ def _cc_thrift_aspect_impl(target, ctx):
     library = linking_outputs.library_to_link
     headers = _GeneratedHeadersInfo(headers = depset(
         [(output.header_stem, str(ctx.label)) for output in generated],
-        transitive = [dep[_GeneratedHeadersInfo].headers for dep in ctx.rule.attr.deps],
+        transitive = [dep[_GeneratedHeadersInfo].headers for dep in thrift_deps],
     ))
     return [headers, CcThriftInfo(
         cc_info = CcInfo(
@@ -125,7 +150,7 @@ def _cc_thrift_aspect_impl(target, ctx):
         archives = depset([archive for archive in [library.static_library, library.pic_static_library] if archive]),
         generated_sources = depset(
             [output.tree for output in generated],
-            transitive = [dep[CcThriftInfo].generated_sources for dep in ctx.rule.attr.deps],
+            transitive = [dep[CcThriftInfo].generated_sources for dep in thrift_deps],
         ),
     )]
 

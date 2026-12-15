@@ -1,4 +1,4 @@
-"""Providers of the C++ rules: the generated library and the C++ thrift toolchain."""
+"""Providers of the C++ rules: the generated library, the C++ thrift toolchain and the C++ hint."""
 
 def _check(field, value, expected_type):
     if type(value) != expected_type:
@@ -37,4 +37,20 @@ CcThriftToolchainInfo = provider(
         "runtime": "CcInfo: what the generated code links against.",
         "copts": "list[str]: compile flags for the generated sources.",
     },
+)
+
+def _cc_thrift_hint_info_init(*, cc_info):
+    if not hasattr(cc_info, "compilation_context") or not hasattr(cc_info, "linking_context"):
+        fail("CcThriftHintInfo.cc_info must be a CcInfo, got %s %r" % (type(cc_info), cc_info))
+    return {"cc_info": cc_info}
+
+CcThriftHintInfo, _new_cc_thrift_hint_info = provider(
+    doc = """The C++ libraries that the code generated for a thrift target depends on.
+
+A target that returns it, put in aspect_hints of a thrift target, adds cc_info to the
+generated code. The constructor checks that cc_info is a CcInfo.""",
+    fields = {
+        "cc_info": "CcInfo: what the generated code compiles and links against, besides the runtime.",
+    },
+    init = _cc_thrift_hint_info_init,
 )

@@ -12,6 +12,8 @@
 
 ### Added
 
+- `cc_thrift_hint` and `CcThriftHintInfo`: the C++ libraries for generated code go in `aspect_hints` of the thrift target. `cc_deps` keeps working, and both add up.
+- The C++ aspect works on any rule that provides `ThriftInfo` and names its thrift dependencies in a list attribute called `deps`; other targets in `deps` are skipped, and a wrong contract fails naming the target.
 - `ThriftInfo` and `CcThriftInfo` check the type of every field when they are built, and fail naming the field. Every field is required.
 
 ### Fixed

@@ -1,3 +1,6 @@
 load(":cc_thrift_aspect_tests.bzl", "cc_thrift_aspect_test_suite")
+load(":producer_tests.bzl", "producer_test_suite")
 
 cc_thrift_aspect_test_suite(name = "cc_thrift_aspect_tests")
+
+producer_test_suite(name = "producer_tests")

@@ -47,13 +47,30 @@ Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/s
 - Generated files are tree artifacts, so the rules never predict file names. Services,
   `types_cpp_splits` shards and compiler versions need no per-target bookkeeping.
 - `generator_options` apply to the library they are set on, not to its deps.
-- `cc_deps` names the C++ libraries that `cpp_include` statements need.
+- The C++ libraries that `cpp_include` statements need go in a `cc_thrift_hint`, put in
+  `aspect_hints` of the thrift target. The aspect reads only hints that return
+  `CcThriftHintInfo` and ignores any other target there. `cc_deps` still works, and its
+  libraries add to the ones of the hints.
+- Only the symbols that `thrift/defs.bzl` and `cc/defs.bzl` export are API. Anything else that
+  can be loaded from the other files is private and may change.
 
 ## Using the generated code from another rule
 
 `cc/defs.bzl` exports `default_cc_thrift_aspect`. A rule that attaches it to an attribute gets
 `CcThriftInfo` on each `thrift_library` there, with the same actions and outputs as
 `cc_thrift_library`, so both can be built together.
+
+## Producing ThriftInfo from another rule
+
+A rule other than `thrift_library` can stand for thrift sources, for example one that generates
+`.thrift` files. The C++ aspect reads only `ThriftInfo`, `aspect_hints` and an attribute called
+`deps`, so such a rule must:
+
+- declare `provides = [ThriftInfo]`, because aspects visit only targets that advertise it;
+- put its thrift dependencies in a list attribute called `deps`. Targets there without
+  `ThriftInfo`, such as a `filegroup`, are skipped.
+
+Any depset order works for the fields of `ThriftInfo`.
 
 ## Variants
 
