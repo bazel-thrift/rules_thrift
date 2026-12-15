@@ -1,0 +1,1 @@
+gazelle: //schemas:tag_thrift: aspect_hints is not a list of strings; leaving it as it is

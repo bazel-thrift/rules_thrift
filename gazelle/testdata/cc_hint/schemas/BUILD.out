@@ -6,19 +6,32 @@ load("@rules_thrift//thrift:defs.bzl", "thrift_library")
 thrift_library(
     name = "ad_thrift",
     srcs = ["ad.thrift"],
-    aspect_hints = [":ad_thrift_cc_hint"],
+    aspect_hints = [
+        ":handwritten",
+        ":ad_thrift_cc_hint",
+    ],
     strip_include_prefix = ".",
 )
 
 thrift_library(
     name = "pin_thrift",
     srcs = ["pin.thrift"],
+    aspect_hints = [":handwritten"],
     strip_include_prefix = ".",
 )
 
 cc_thrift_hint(
     name = "handwritten",
     deps = ["//common:handwritten"],
+)
+
+thrift_library(
+    name = "tag_thrift",
+    srcs = ["tag.thrift"],
+    aspect_hints = select({
+        "//conditions:default": [":handwritten"],
+    }),
+    strip_include_prefix = ".",
 )
 
 cc_thrift_hint(
