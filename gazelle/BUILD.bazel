@@ -10,7 +10,7 @@ go_library(
         "lang.go",
         "resolve.go",
     ],
-    importpath = "github.com/rules_thrift/gazelle_rules_thrift",
+    importpath = "github.com/xangcastle/rules_thrift/gazelle",
     visibility = ["//visibility:public"],
     deps = [
         "@gazelle//config",

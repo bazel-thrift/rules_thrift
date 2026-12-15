@@ -27,6 +27,15 @@ cc_thrift_library(
 
 Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/shapes_types.h"`.
 
+## Installation
+
+```starlark
+bazel_dep(name = "rules_thrift", version = "<version>")
+```
+
+The versions and their notes are on the [releases](https://github.com/xangcastle/rules_thrift/releases)
+page.
+
 ## Requirements
 
 - Bazel 8.0.0 or later, with Bzlmod. The tests and `e2e/fbthrift` run on 8.0.0, 8.x and 9.x.

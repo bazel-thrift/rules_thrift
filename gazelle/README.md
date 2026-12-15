@@ -4,6 +4,23 @@ Generates a `thrift_library` for each `.thrift` file of a package, resolves its 
 `include` lines, and, when directives ask for them, a `cc_thrift_hint` and `cc_thrift_library`
 targets.
 
+The extension is the module `gazelle_rules_thrift`, which is not in the BCR yet. It ships in
+the archive of each [release](https://github.com/xangcastle/rules_thrift/releases), whose notes
+give the `archive_override` with the integrity of that archive:
+
+```starlark
+bazel_dep(name = "gazelle_rules_thrift", dev_dependency = True)
+
+archive_override(
+    module_name = "gazelle_rules_thrift",
+    integrity = "sha256-...",
+    strip_prefix = "rules_thrift-<version>/gazelle",
+    urls = ["https://github.com/xangcastle/rules_thrift/releases/download/v<version>/rules_thrift-v<version>.tar.gz"],
+)
+```
+
+Then add it to a `gazelle_binary`:
+
 ```starlark
 load("@gazelle//:def.bzl", "gazelle_binary")
 
