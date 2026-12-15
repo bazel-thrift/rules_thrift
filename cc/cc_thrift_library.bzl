@@ -28,55 +28,142 @@ _ThriftSourcesInfo = provider(
 
 _CHECK_INCLUDE_PATHS = """
 output=$1
-shift
 newline='
 '
 tab='\t'
-roots=''
-while [ "$#" -gt 0 ]; do
-  argument=$1
-  shift
-  if [ "$argument" = --sources ]; then
-    break
-  fi
-  roots="$roots$argument$newline"
-done
-seen=$newline
-status=0
-while [ "$#" -gt 1 ]; do
-  source=$1
-  owner=$2
-  shift 2
-  remaining=$roots
-  while [ -n "$remaining" ]; do
-    root=${remaining%%"$newline"*}
-    remaining=${remaining#*"$newline"}
-    case $root in
-      .) relative=$source ;;
-      *)
-        case $source in
-          "$root"/*) relative=${source#"$root"/} ;;
-          *) continue ;;
+set -f
+
+escape() {
+    escaped=''
+    rest=$1
+    while :; do
+        case $rest in
+            *[_./-]*)
+                head=${rest%%[_./-]*}
+                rest=${rest#"$head"}
+                case $rest in
+                    _*) escaped=${escaped}${head}_u ;;
+                    /*) escaped=${escaped}${head}_s ;;
+                    .*) escaped=${escaped}${head}_d ;;
+                    -*) escaped=${escaped}${head}_h ;;
+                esac
+                rest=${rest#?}
+                ;;
+            *)
+                escaped=$escaped$rest
+                break
+                ;;
         esac
-        ;;
+    done
+}
+
+check() {
+    eval "previous=\\${seen_$2-}"
+    if [ -z "$previous" ]; then
+        eval "seen_$2=\\$source\\$tab\\$owner"
+    else
+        report "$1"
+    fi
+}
+
+check_other() {
+    case $others in
+        *"$newline$1$tab"*)
+            previous=${others#*"$newline$1$tab"}
+            previous=${previous%%"$newline"*}
+            report "$1"
+            ;;
+        *) others="$others$1$tab$source$tab$owner$newline" ;;
     esac
-    case $seen in
-      *"$newline$relative$tab"*)
-        previous=${seen#*"$newline$relative$tab"}
-        previous=${previous%%"$newline"*}
-        previous_source=${previous%%"$tab"*}
-        if [ "$previous_source" != "$source" ]; then
-          previous_owner=${previous#*"$tab"}
-          printf 'include path %s names %s of %s and %s of %s, under two include roots. thrift uses the first -I that has it, so give the files different paths under their include roots.\\n' "$relative" "$previous_source" "$previous_owner" "$source" "$owner" >&2
-          status=1
+}
+
+report() {
+    previous_source=${previous%%"$tab"*}
+    if [ "$previous_source" != "$source" ]; then
+        printf 'include path %s names %s of %s and %s of %s, under two include roots. thrift uses the first -I that has it, so give the files different paths under their include roots.\\n' "$1" "$previous_source" "${previous#*"$tab"}" "$source" "$owner" >&2
+        status=1
+    fi
+}
+
+check_ancestors() {
+    escape "$source"
+    escaped_source=$escaped
+    if [ -n "$repository_root" ]; then
+        check "$source" "$escaped_source"
+    fi
+    directory=$source
+    escaped_directory=$escaped_source
+    while :; do
+        case $directory in
+            */*) ;;
+            *) break ;;
+        esac
+        directory=${directory%/*}
+        escaped_directory=${escaped_directory%_s*}
+        eval "is_root=\\${root_$escaped_directory-}"
+        if [ -n "$is_root" ]; then
+            check "${source#"$directory"/}" "${escaped_source#"$escaped_directory"_s}"
         fi
-        ;;
-      *) seen="$seen$relative$tab$source$tab$owner$newline" ;;
+    done
+}
+
+check_all_roots() {
+    IFS=$newline
+    for root in $roots; do
+        case $root in
+            .) check_other "$source" ;;
+            *)
+                case $source in
+                    "$root"/*) check_other "${source#"$root"/}" ;;
+                esac
+                ;;
+        esac
+    done
+    unset IFS
+}
+
+roots=''
+repository_root=''
+others=$newline
+status=0
+state=roots
+while IFS= read -r line; do
+    case $state in
+        roots)
+            if [ "$line" = --sources ]; then
+                state=source
+                continue
+            fi
+            roots=$roots$line$newline
+            case $line in
+                .) repository_root=1 ;;
+                *[!A-Za-z0-9_./-]*) ;;
+                *)
+                    escape "$line"
+                    eval "root_$escaped=1"
+                    ;;
+            esac
+            continue
+            ;;
+        source)
+            source=$line
+            state=owner
+            continue
+            ;;
     esac
-  done
-done
+    owner=$line
+    state=source
+    case $source in
+        *[!A-Za-z0-9_./-]*) check_all_roots ;;
+        *) check_ancestors ;;
+    esac
+done < "$2"
+if [ "$state" != source ]; then
+    printf '%s is not a parameter file of include roots, --sources and source and owner pairs\\n' "$2" >&2
+    exit 1
+fi
 if [ "$status" -ne 0 ]; then
-  exit 1
+    exit 1
 fi
 : > "$output"
 """
@@ -163,14 +250,17 @@ def _hint_cc_infos(ctx):
 
 def _validate_include_paths(ctx, info, sources):
     output = ctx.actions.declare_file("%s/%s.include_paths" % (_output_dir(ctx), ctx.label.name))
+    output_arg = ctx.actions.args()
+    output_arg.add(output)
     args = ctx.actions.args()
-    args.add(output)
+    args.use_param_file("%s", use_always = True)
+    args.set_param_file_format("multiline")
     args.add_all(info.transitive_include_roots)
     args.add("--sources")
     args.add_all(sources, map_each = _source_args)
     ctx.actions.run_shell(
         command = _CHECK_INCLUDE_PATHS,
-        arguments = [args],
+        arguments = [output_arg, args],
         outputs = [output],
         mnemonic = "ThriftCcValidateIncludePaths",
         progress_message = "Checking include paths of %{label}",
