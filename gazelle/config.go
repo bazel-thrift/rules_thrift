@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"path"
+	"sort"
 	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -228,4 +229,21 @@ func (tc *thriftConfig) generatorOptions(base string, info fileInfo) map[string]
 		}
 	}
 	return options
+}
+
+// ccDepsOf returns the sorted C++ libraries that thrift_cpp_include directives map the headers
+// of cpp_include statements to. Headers without a directive are left out.
+func (tc *thriftConfig) ccDepsOf(headers []string) []string {
+	deps := map[string]bool{}
+	for _, header := range headers {
+		if dep, ok := tc.cppIncludes[header]; ok {
+			deps[dep] = true
+		}
+	}
+	sorted := make([]string, 0, len(deps))
+	for dep := range deps {
+		sorted = append(sorted, dep)
+	}
+	sort.Strings(sorted)
+	return sorted
 }

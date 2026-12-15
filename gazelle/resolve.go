@@ -50,15 +50,6 @@ func (*thriftLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 		deps[dep.Rel(from.Repo, from.Pkg).String()] = true
 	}
 	setSorted(r, "deps", deps)
-
-	ccDeps := map[string]bool{}
-	cppIncludes, _ := r.PrivateAttr(cppIncludesKey).([]string)
-	for _, header := range cppIncludes {
-		if dep, ok := tc.cppIncludes[header]; ok {
-			ccDeps[dep] = true
-		}
-	}
-	setSorted(r, "cc_deps", ccDeps)
 }
 
 func findInclude(c *config.Config, ix *resolve.RuleIndex, tc *thriftConfig, repoPath, include string, from label.Label) (label.Label, bool) {

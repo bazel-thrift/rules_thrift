@@ -1,4 +1,4 @@
-load("@rules_thrift//cc:defs.bzl", "cc_thrift_library")
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_hint", "cc_thrift_library")
 load("@rules_thrift//thrift:defs.bzl", "thrift_library")
 
 # gazelle:thrift_tree schemas
@@ -22,7 +22,7 @@ thrift_preprocess(
 thrift_library(
     name = "ads_thrift",
     srcs = ["preprocessed/ads.thrift"],
-    cc_deps = ["//common/hash:dense_map"],
+    aspect_hints = [":ads_thrift_cc_hint"],
     generator_options = {
         "mstch_cpp2": [
             "json",
@@ -60,6 +60,11 @@ cc_thrift_library(
     compiler = "fbthrift_old",
     visibility = ["//visibility:public"],
     deps = [":common_thrift"],
+)
+
+cc_thrift_hint(
+    name = "ads_thrift_cc_hint",
+    deps = ["//common/hash:dense_map"],
 )
 
 cc_thrift_library(

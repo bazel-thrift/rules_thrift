@@ -1,0 +1,25 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_hint", "cc_thrift_library")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+cc_library(
+    name = "units",
+    hdrs = ["units.h"],
+)
+
+thrift_library(
+    name = "distance_thrift",
+    srcs = ["distance.thrift"],
+    aspect_hints = [":distance_thrift_cc_hint"],
+)
+
+cc_thrift_hint(
+    name = "distance_thrift_cc_hint",
+    deps = [":units"],
+)
+
+cc_thrift_library(
+    name = "distance_cc_thrift",
+    visibility = ["//cc:__pkg__"],
+    deps = [":distance_thrift"],
+)

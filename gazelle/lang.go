@@ -21,8 +21,12 @@ func (*thriftLang) Kinds() map[string]rule.KindInfo {
 		thriftLibraryKind: {
 			MatchAttrs:     []string{"srcs"},
 			NonEmptyAttrs:  map[string]bool{"srcs": true},
-			MergeableAttrs: map[string]bool{"srcs": true, "strip_include_prefix": true, "cc_deps": true, "generator_options": true},
-			ResolveAttrs:   map[string]bool{"deps": true, "cc_deps": true},
+			MergeableAttrs: map[string]bool{"srcs": true, "strip_include_prefix": true, "aspect_hints": true, "cc_deps": true, "generator_options": true},
+			ResolveAttrs:   map[string]bool{"deps": true},
+		},
+		ccThriftHintKind: {
+			NonEmptyAttrs:  map[string]bool{"deps": true},
+			MergeableAttrs: map[string]bool{"deps": true},
 		},
 		ccThriftLibraryKind: {
 			NonEmptyAttrs:  map[string]bool{"deps": true},
@@ -34,7 +38,7 @@ func (*thriftLang) Kinds() map[string]rule.KindInfo {
 func (*thriftLang) Loads() []rule.LoadInfo {
 	return []rule.LoadInfo{
 		{Name: "@rules_thrift//thrift:defs.bzl", Symbols: []string{thriftLibraryKind}},
-		{Name: "@rules_thrift//cc:defs.bzl", Symbols: []string{ccThriftLibraryKind}},
+		{Name: "@rules_thrift//cc:defs.bzl", Symbols: []string{ccThriftHintKind, ccThriftLibraryKind}},
 	}
 }
 

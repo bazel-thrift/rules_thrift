@@ -34,6 +34,15 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "hint_test",
+    srcs = ["hint_test.cc"],
+    deps = [
+        "//units:distance_cc_thrift",
+        "@googletest//:gtest_main",
+    ],
+)
+
 thrift_archives(
     name = "shapes_archives",
     deps = ["//idl:shapes_thrift"],

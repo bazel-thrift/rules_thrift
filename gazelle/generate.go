@@ -15,9 +15,10 @@ import (
 const (
 	thriftLibraryKind   = "thrift_library"
 	ccThriftLibraryKind = "cc_thrift_library"
+	ccThriftHintKind    = "cc_thrift_hint"
+	ccHintSuffix        = "_cc_hint"
 	repoPathKey         = "_thrift_repo_path"
 	includeRootKey      = "_thrift_include_root"
-	cppIncludesKey      = "_thrift_cpp_includes"
 )
 
 type source struct {
@@ -63,10 +64,18 @@ func (*thriftLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 			lib.SetAttr("visibility", tc.visibility)
 		}
 		lib.SetPrivateAttr(repoPathKey, src.repoPath)
-		lib.SetPrivateAttr(cppIncludesKey, info.cppIncludes)
 		res.Gen = append(res.Gen, lib)
 		res.Imports = append(res.Imports, info.includes)
 		generated[name] = true
+
+		if ccDeps := tc.ccDepsOf(info.cppIncludes); len(ccDeps) > 0 {
+			hint := rule.NewRule(ccThriftHintKind, name+ccHintSuffix)
+			hint.SetAttr("deps", ccDeps)
+			lib.SetAttr("aspect_hints", []string{":" + hint.Name()})
+			res.Gen = append(res.Gen, hint)
+			res.Imports = append(res.Imports, []string(nil))
+			generated[hint.Name()] = true
+		}
 
 		for _, cc := range tc.ccRules {
 			ccLib := rule.NewRule(ccThriftLibraryKind, cc.name(base))
@@ -171,7 +180,9 @@ func emptyRules(f *rule.File, generated map[string]bool) []*rule.Rule {
 	}
 	var empty []*rule.Rule
 	for _, r := range f.Rules {
-		if (r.Kind() == thriftLibraryKind || r.Kind() == ccThriftLibraryKind) && !generated[r.Name()] {
+		ours := r.Kind() == thriftLibraryKind || r.Kind() == ccThriftLibraryKind ||
+			(r.Kind() == ccThriftHintKind && strings.HasSuffix(r.Name(), ccHintSuffix))
+		if ours && !generated[r.Name()] {
 			empty = append(empty, rule.NewRule(r.Kind(), r.Name()))
 		}
 	}
