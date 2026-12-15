@@ -13,6 +13,7 @@
 
 ### Added
 
+- The C++ aspect fails the build when an `include` path names files under two include roots of a library's closure, through a validation action (`ThriftCcValidateIncludePaths`) that names both files and their libraries. `--norun_validations` skips it.
 - Gazelle writes the C++ libraries of `thrift_cpp_include` into a `<library>_cc_hint` `cc_thrift_hint` named in `aspect_hints`, instead of `cc_deps`, and moves existing `cc_deps` there. It adds or removes only its own `<library>_cc_hint` in `aspect_hints`, keeps the other entries, and leaves a value that is not a list, such as a `select`, as it is. A `cc_thrift_hint` named `*_cc_hint` that Gazelle no longer needs is removed.
 - `cc_thrift_hint` and `CcThriftHintInfo`: the C++ libraries for generated code go in `aspect_hints` of the thrift target. The libraries of several hints add up.
 - The C++ aspect works on any rule that provides `ThriftInfo` and names its thrift dependencies in a list attribute called `deps`; other targets in `deps` are skipped, and a wrong contract fails naming the target.

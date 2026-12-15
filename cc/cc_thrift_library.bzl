@@ -19,6 +19,71 @@ _GeneratedHeadersInfo = provider(
     },
 )
 
+_ThriftSourcesInfo = provider(
+    doc = "The .thrift files in the closure of a thrift target, to find include paths that two files share.",
+    fields = {
+        "sources": "depset[tuple[str, str]]: (path of a .thrift file, label of the target whose direct_sources have it).",
+    },
+)
+
+_CHECK_INCLUDE_PATHS = """
+output=$1
+shift
+newline='
+'
+tab='\t'
+roots=''
+while [ "$#" -gt 0 ]; do
+  argument=$1
+  shift
+  if [ "$argument" = --sources ]; then
+    break
+  fi
+  roots="$roots$argument$newline"
+done
+seen=$newline
+status=0
+while [ "$#" -gt 1 ]; do
+  source=$1
+  owner=$2
+  shift 2
+  remaining=$roots
+  while [ -n "$remaining" ]; do
+    root=${remaining%%"$newline"*}
+    remaining=${remaining#*"$newline"}
+    case $root in
+      .) relative=$source ;;
+      *)
+        case $source in
+          "$root"/*) relative=${source#"$root"/} ;;
+          *) continue ;;
+        esac
+        ;;
+    esac
+    case $seen in
+      *"$newline$relative$tab"*)
+        previous=${seen#*"$newline$relative$tab"}
+        previous=${previous%%"$newline"*}
+        previous_source=${previous%%"$tab"*}
+        if [ "$previous_source" != "$source" ]; then
+          previous_owner=${previous#*"$tab"}
+          printf 'include path %s names %s of %s and %s of %s, under two include roots. thrift uses the first -I that has it, so give the files different paths under their include roots.\\n' "$relative" "$previous_source" "$previous_owner" "$source" "$owner" >&2
+          status=1
+        fi
+        ;;
+      *) seen="$seen$relative$tab$source$tab$owner$newline" ;;
+    esac
+  done
+done
+if [ "$status" -ne 0 ]; then
+  exit 1
+fi
+: > "$output"
+"""
+
+def _source_args(source):
+    return [source[0], source[1]]
+
 def aspect_name_error(name):
     """Returns why name cannot name a cc_thrift_aspect, or "" when it can.
 
@@ -96,6 +161,22 @@ def _thrift_deps(target, ctx):
 def _hint_cc_infos(ctx):
     return [hint[CcThriftHintInfo].cc_info for hint in ctx.rule.attr.aspect_hints if CcThriftHintInfo in hint]
 
+def _validate_include_paths(ctx, info, sources):
+    output = ctx.actions.declare_file("%s/%s.include_paths" % (_output_dir(ctx), ctx.label.name))
+    args = ctx.actions.args()
+    args.add(output)
+    args.add_all(info.transitive_include_roots)
+    args.add("--sources")
+    args.add_all(sources, map_each = _source_args)
+    ctx.actions.run_shell(
+        command = _CHECK_INCLUDE_PATHS,
+        arguments = [args],
+        outputs = [output],
+        mnemonic = "ThriftCcValidateIncludePaths",
+        progress_message = "Checking include paths of %{label}",
+    )
+    return output
+
 def _cc_thrift_aspect_impl(target, ctx):
     info = target[ThriftInfo]
     thrift_deps = _thrift_deps(target, ctx)
@@ -137,11 +218,16 @@ def _cc_thrift_aspect_impl(target, ctx):
         disallow_dynamic_library = True,
     )
     library = linking_outputs.library_to_link
+    sources = depset(
+        [(src.path, str(target.label)) for src in info.direct_sources],
+        transitive = [dep[_ThriftSourcesInfo].sources for dep in thrift_deps],
+    )
     headers = _GeneratedHeadersInfo(headers = depset(
         [(output.header_stem, str(ctx.label)) for output in generated],
         transitive = [dep[_GeneratedHeadersInfo].headers for dep in thrift_deps],
     ))
-    return [headers, CcThriftInfo(
+    validation = _validate_include_paths(ctx, info, sources)
+    return [headers, _ThriftSourcesInfo(sources = sources), OutputGroupInfo(_validation = depset([validation])), CcThriftInfo(
         cc_info = CcInfo(
             compilation_context = compilation_context,
             linking_context = linking_context,

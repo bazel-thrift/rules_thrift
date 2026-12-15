@@ -141,6 +141,18 @@ def _test_transitive_info_impl(env, target):
         "tests/thrift/rel",
     ])
 
+def _test_without_toolchains(name):
+    util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"])
+    analysis_test(
+        name = name,
+        impl = _test_without_toolchains_impl,
+        target = name + "_subject",
+        config_settings = {"//command_line_option:extra_toolchains": []},
+    )
+
+def _test_without_toolchains_impl(env, target):
+    env.expect.that_target(target).has_provider(ThriftInfo)
+
 def thrift_library_test_suite(name):
     """Declares the analysis tests for thrift_library.
 
@@ -158,5 +170,6 @@ def thrift_library_test_suite(name):
             _test_mixed_source_and_generated,
             _test_source_outside_prefix,
             _test_transitive_info,
+            _test_without_toolchains,
         ],
     )

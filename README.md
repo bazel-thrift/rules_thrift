@@ -40,6 +40,9 @@ Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/s
   path. `cc_thrift_library` fails when two libraries in its deps do; a C++ target that depends
   on two `cc_thrift_library` targets is not checked, so give `.thrift` files unique paths under
   include roots that one consumer brings together.
+- An `include` path must name one file across the include roots of a library and its deps:
+  thrift uses the first `-I` that has it, with no error. The C++ aspect checks this in a
+  validation action, which names both files and their libraries; `--norun_validations` skips it.
 - `ThriftInfo` carries the transitive sources and include roots as depsets. No rule flattens
   them; they reach the compiler through `Args.add_all`.
 - Code is generated once per `thrift_library`, from its own sources. Two language targets that

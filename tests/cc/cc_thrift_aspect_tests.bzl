@@ -305,6 +305,28 @@ def _test_foreign_rule_shares_outputs_impl(env, target):
     env.expect.that_collection(info.aspect_sources).has_size(1)
     env.expect.that_collection(info.aspect_sources).contains_exactly(info.library_sources)
 
+def _test_include_path_validation(name):
+    util.helper_target(thrift_library, name = name + "_dep", srcs = ["many/m1.thrift"], strip_include_prefix = "many")
+    util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"], deps = [name + "_dep"])
+    _aspect_test(name, _test_include_path_validation_impl, name + "_subject")
+
+def _test_include_path_validation_impl(env, target):
+    action = env.expect.that_target(target).action_named("ThriftCcValidateIncludePaths")
+    argv = action.actual.argv
+    sources = argv[argv.index("--sources") + 1:]
+    roots = argv[argv.index("--sources") - 2:argv.index("--sources")]
+    env.expect.that_collection(roots).contains_exactly([".", "tests/cc/many"])
+    env.expect.that_collection(sources).contains_exactly([
+        "tests/cc/default.thrift",
+        str(Label("//tests/cc:test_include_path_validation_subject")),
+        "tests/cc/many/m1.thrift",
+        str(Label("//tests/cc:test_include_path_validation_dep")),
+    ])
+    action.inputs().contains_exactly([])
+    env.expect.that_target(target).output_group("_validation").contains_exactly([
+        "tests/cc/_cc_thrift_cc/test_include_path_validation_subject.include_paths",
+    ])
+
 def cc_thrift_aspect_test_suite(name):
     """Declares the analysis tests for the C++ aspect and cc_thrift_library.
 
@@ -328,5 +350,6 @@ def cc_thrift_aspect_test_suite(name):
             _test_header_clash_across_closures,
             _test_same_basename,
             _test_foreign_rule_shares_outputs,
+            _test_include_path_validation,
         ],
     )
