@@ -43,6 +43,7 @@ gazelle_binary(
     test_data = glob(["testdata/%s/**" % case]),
 ) for case in [
     "ambiguous_include",
+    "ambiguous_kind_map",
     "cc_hint",
     "mapped_hints",
     "package_root",

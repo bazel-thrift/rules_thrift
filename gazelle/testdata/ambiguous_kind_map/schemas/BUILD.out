@@ -1,0 +1,49 @@
+load("//tools:hint.bzl", "my_cc_hint")
+load("//tools:lib.bzl", "my_library")
+
+# gazelle:map_kind thrift_library my_library //tools:lib.bzl
+# gazelle:map_kind proto_library my_library //tools:lib.bzl
+# gazelle:map_kind cc_thrift_hint my_cc_hint //tools:hint.bzl
+# gazelle:thrift_cpp_include common/hash/dense_map.h //common/hash:dense_map
+
+my_library(
+    name = "ad_thrift",
+    srcs = ["ad.thrift"],
+    aspect_hints = [":ad_thrift_cc_hint"],
+    strip_include_prefix = ".",
+)
+
+my_library(
+    name = "a_proto",
+    srcs = ["a.proto"],
+)
+
+my_library(
+    name = "b_proto",
+    srcs = ["b.proto"],
+)
+
+my_library(
+    name = "c_proto",
+    srcs = ["c.proto"],
+)
+
+my_library(
+    name = "d_proto",
+    srcs = ["d.proto"],
+)
+
+my_library(
+    name = "e_proto",
+    srcs = ["e.proto"],
+)
+
+my_library(
+    name = "f_proto",
+    srcs = ["f.proto"],
+)
+
+my_cc_hint(
+    name = "ad_thrift_cc_hint",
+    deps = ["//common/hash:dense_map"],
+)
