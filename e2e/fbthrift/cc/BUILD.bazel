@@ -1,3 +1,4 @@
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_thrift//cc:defs.bzl", "cc_thrift_library")
 load(":foreign.bzl", "thrift_archives")
@@ -46,4 +47,16 @@ cc_test(
 thrift_archives(
     name = "shapes_archives",
     deps = ["//idl:shapes_thrift"],
+)
+
+bzl_library(
+    name = "foreign",
+    srcs = ["foreign.bzl"],
+    deps = ["@rules_thrift//cc:defs"],
+)
+
+starlark_doc_extract(
+    name = "foreign_doc",
+    src = "foreign.bzl",
+    deps = [":foreign"],
 )

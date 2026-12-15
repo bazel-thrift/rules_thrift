@@ -16,6 +16,7 @@
 
 ### Added
 
+- `bzl_library` targets `@rules_thrift//thrift:defs` and `@rules_thrift//cc:defs`, for the Stardoc of macros and rules that load the API.
 - An API reference generated with Stardoc, `docs/thrift.md` and `docs/cc.md`, and a README for the Gazelle extension with its directives and the rules it owns.
 - The C++ aspect fails the build when an `include` path names files under two include roots of a library's closure, through a validation action (`ThriftCcValidateIncludePaths`) that names both files and their libraries. `--norun_validations` skips it. The check runs `include_path_validator` of `cc_thrift_toolchain`, a C++ tool built for the execution platform by default, which can be replaced by a prebuilt one.
 - Gazelle writes the C++ libraries of `thrift_cpp_include` into a `<library>_cc_hint` `cc_thrift_hint` named in `aspect_hints`, instead of `cc_deps`, and moves existing `cc_deps` there. It adds or removes only its own `<library>_cc_hint` in `aspect_hints`, keeps the other entries, and leaves a value that is not a list, such as a `select`, as it is, logging the hint to add by hand. It finds and removes its rules also under the kinds that `# gazelle:map_kind` maps them to, but never removes a rule whose kind more than one kind maps to, since it may belong to another language. A `cc_thrift_hint` named `*_cc_hint` that Gazelle no longer needs is removed.

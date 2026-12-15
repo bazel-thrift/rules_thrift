@@ -19,7 +19,7 @@ bzl_library(
         "defs.bzl",
         "providers.bzl",
     ],
-    visibility = ["//:__subpackages__"],
+    visibility = ["//visibility:public"],
     deps = [
         "//thrift:defs",
         "@bazel_skylib//lib:paths",
