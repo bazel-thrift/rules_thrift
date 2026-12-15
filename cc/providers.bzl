@@ -1,12 +1,29 @@
 """Providers of the C++ rules: the generated library and the C++ thrift toolchain."""
 
-CcThriftInfo = provider(
-    doc = "The C++ library generated for one thrift_library, linked with the ones for its deps.",
+def _check(field, value, expected_type):
+    if type(value) != expected_type:
+        fail("CcThriftInfo.%s must be a %s, got %s %r" % (field, expected_type, type(value), value))
+
+def _cc_thrift_info_init(*, cc_info, archives, generated_sources):
+    if not hasattr(cc_info, "compilation_context") or not hasattr(cc_info, "linking_context"):
+        fail("CcThriftInfo.cc_info must be a CcInfo, got %s %r" % (type(cc_info), cc_info))
+    _check("archives", archives, "depset")
+    _check("generated_sources", generated_sources, "depset")
+    return {
+        "cc_info": cc_info,
+        "archives": archives,
+        "generated_sources": generated_sources,
+    }
+
+CcThriftInfo, _new_cc_thrift_info = provider(
+    doc = """The C++ library generated for one thrift_library, linked with the ones for its deps.
+
+Every field is required. The constructor checks the type of each field, and fails naming it.""",
     fields = {
         "cc_info": "CcInfo",
         "archives": "depset[File]: the static library built for this thrift_library.",
         "generated_sources": "depset[File]: the generated directory of each .thrift file of this thrift_library and of all its deps.",
-    },
+    },    init = _cc_thrift_info_init,
 )
 
 CcThriftToolchainInfo = provider(
