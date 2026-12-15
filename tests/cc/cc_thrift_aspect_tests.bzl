@@ -45,7 +45,7 @@ def _test_default_include_root_impl(env, target):
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
     env.expect.that_collection(out).contains_predicate(matching.str_endswith(
-        "/bin/tests/cc/_cc_thrift_cc/test_default_include_root_subject/tests/cc/default/gen/tests/cc/gen-cpp2",
+        "/bin/tests/cc/_cc_thrift_cc/test_default_include_root_subject/default/gen/tests/cc/gen-cpp2",
     ))
 
 def _test_package_include_root(name):
@@ -96,7 +96,7 @@ def _test_repository_root_prefix_impl(env, target):
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
     env.expect.that_collection(out).contains_predicate(matching.str_endswith(
-        "/bin/tests/cc/_cc_thrift_cc/test_repository_root_prefix_subject/tests/cc/abs/absolute/gen/tests/cc/abs/gen-cpp2",
+        "/bin/tests/cc/_cc_thrift_cc/test_repository_root_prefix_subject/absolute/gen/tests/cc/abs/gen-cpp2",
     ))
 
 def _test_apache_shaped_toolchain(name):
@@ -110,7 +110,7 @@ def _test_apache_shaped_toolchain_impl(env, target):
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
     env.expect.that_collection(out).contains_predicate(matching.str_endswith(
-        "/bin/tests/cc/_cc_thrift_cc/test_apache_shaped_toolchain_subject/tests/cc/default/gen/tests/cc/gen-cpp",
+        "/bin/tests/cc/_cc_thrift_cc/test_apache_shaped_toolchain_subject/default/gen/tests/cc/gen-cpp",
     ))
     action.argv().not_contains_predicate(matching.str_matches("*mstch_cpp2*"))
 
@@ -137,12 +137,12 @@ def _test_providers_impl(env, target):
         matching.str_matches("tests/cc/_cc_thrift_cc/libtest_providers_subject*.a"),
     )
     env.expect.that_collection([f.short_path for f in info.generated_sources.to_list()]).contains_exactly([
-        "tests/cc/_cc_thrift_cc/test_providers_subject/tests/cc/default/gen/tests/cc/gen-cpp2",
+        "tests/cc/_cc_thrift_cc/test_providers_subject/default/gen/tests/cc/gen-cpp2",
     ])
     env.expect.that_collection([
         f.short_path
         for f in info.cc_info.compilation_context.headers.to_list()
-    ]).contains("tests/cc/_cc_thrift_cc/test_providers_subject/tests/cc/default/gen/tests/cc/gen-cpp2")
+    ]).contains("tests/cc/_cc_thrift_cc/test_providers_subject/default/gen/tests/cc/gen-cpp2")
     archive = env.expect.that_target(target).action_named("CppArchive")
     archive.inputs().contains_predicate(
         matching.file_path_matches("*/bin/tests/cc/_objs/_cc_thrift_cc/test_providers_subject/*"),
@@ -160,7 +160,7 @@ def _test_output_group(name):
 
 def _test_output_group_impl(env, target):
     env.expect.that_target(target).output_group("thrift_generated_sources").contains_exactly([
-        "tests/cc/_cc_thrift_cc/test_output_group_thrift/tests/cc/default/gen/tests/cc/gen-cpp2",
+        "tests/cc/_cc_thrift_cc/test_output_group_thrift/default/gen/tests/cc/gen-cpp2",
     ])
     env.expect.that_target(target).default_outputs().contains_predicate(
         matching.file_path_matches("*/bin/tests/cc/_cc_thrift_cc/libtest_output_group_thrift.a"),
@@ -189,7 +189,7 @@ def _test_consumer_isystem_count_impl(env, target):
         if "/_cc_thrift_cc/test_consumer_isystem_count_thrift/" in directory
     ]
     env.expect.that_collection([directory[directory.index("/bin/"):] for directory in generated]).contains_exactly([
-        "/bin/tests/cc/_cc_thrift_cc/test_consumer_isystem_count_thrift/tests/cc/many/m%d/gen" % number
+        "/bin/tests/cc/_cc_thrift_cc/test_consumer_isystem_count_thrift/m%d/gen" % number
         for number in range(1, 6)
     ])
 
@@ -251,7 +251,7 @@ def _test_same_basename(name):
 
 def _test_same_basename_impl(env, target):
     trees = [
-        "{package}/_cc_thrift_cc/{name}/tests/cc/dup/%s/same/gen/tests/cc/dup/%s/gen-cpp2" % (directory, directory)
+        "{package}/_cc_thrift_cc/{name}/same/gen/tests/cc/dup/%s/gen-cpp2" % directory
         for directory in ["a", "b"]
     ]
     env.expect.that_collection([f.short_path for f in target[CcThriftInfo].generated_sources.to_list()]).contains_exactly([

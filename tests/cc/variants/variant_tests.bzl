@@ -38,7 +38,7 @@ def _variant_test(name, variant, testing_aspect):
     )
 
 def _variant_tree_impl(env, target, variant):
-    tree = "{package}/_cc_thrift_%s/{name}/tests/cc/variants/variant/gen/tests/cc/variants/gen-cpp2" % variant
+    tree = "{package}/_cc_thrift_%s/{name}/variant/gen/tests/cc/variants/gen-cpp2" % variant
     env.expect.that_target(target).action_generating(tree).mnemonic().equals("ThriftCcGen")
 
 def _test_variant_a_output_directory(name):

@@ -56,8 +56,7 @@ def _header_prefix(info, src):
 def _generate(ctx, thrift, cc_thrift, info, src):
     header_prefix = _header_prefix(info, src)
     include_relative = paths.join(header_prefix, cc_thrift.output_dir)
-    source_relative = src.path if info.include_root == "." else paths.relativize(src.path, info.include_root)
-    gen_root = "%s/%s/%s/gen" % (_output_dir(ctx), ctx.label.name, paths.replace_extension(source_relative, ""))
+    gen_root = "%s/%s/%s/gen" % (_output_dir(ctx), ctx.label.name, paths.replace_extension(src.basename, ""))
     out_tree = ctx.actions.declare_directory(paths.join(gen_root, include_relative))
     include_dir = out_tree.path[:-len(include_relative) - 1] if include_relative else out_tree.path
 

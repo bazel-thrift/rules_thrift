@@ -56,6 +56,8 @@ returns an aspect for another pair of toolchain types; `cc_thrift_library_rule` 
 rule. Each variant writes under `_cc_thrift_<name>` in each package, so a build can use several
 thrift compilers. `name` must match `[a-z0-9_]+`, and `cc` belongs to the default aspect. Two
 variants with the same name declare the same outputs, and Bazel reports conflicting actions.
+Two variants cannot be applied on the same aspect path: a rule of your own that puts both on one
+attribute fails with a provider returned twice. Use one `cc_thrift_library_rule` per variant.
 
 ## Toolchains
 
