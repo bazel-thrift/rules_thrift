@@ -246,6 +246,37 @@ def _test_single_dep_validates_through_its_aspect_impl(env, target):
         "tests/cc/clash_a/_cc_thrift_cc/common_thrift.include_paths",
     ])
 
+def _test_union_without_cc_thrift_toolchain(name):
+    util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
+    util.helper_target(
+        cc_thrift_library,
+        name = name + "_subject",
+        deps = ["//tests/cc/clash_a:common_thrift", name + "_thrift"],
+        exec_compatible_with = [Label("//tests/toolchains/exec:without_cc_thrift")],
+    )
+    analysis_test(
+        name = name,
+        impl = _test_union_without_cc_thrift_toolchain_impl,
+        target = name + "_subject",
+        config_settings = {
+            "//command_line_option:extra_toolchains": [
+                str(Label("//tests/toolchains:fake_thrift_toolchain")),
+                str(Label("//tests/toolchains/exec:cc_thrift_toolchain")),
+            ],
+            "//command_line_option:extra_execution_platforms": [
+                str(Label("//tests/toolchains/exec:with_cc_thrift_platform")),
+                str(Label("//tests/toolchains/exec:without_cc_thrift_platform")),
+            ],
+        },
+        expect_failure = True,
+    )
+
+def _test_union_without_cc_thrift_toolchain_impl(env, target):
+    env.expect.that_target(target).failures().contains_predicate(matching.all(
+        matching.str_matches("*no toolchain of type*//cc:toolchain_type matches the execution platforms of*test_union_without_cc_thrift_toolchain_subject*"),
+        matching.str_matches("*so its generated header paths cannot be checked*"),
+    ))
+
 def _test_header_clash_across_closures(name):
     util.helper_target(cc_thrift_library, name = name + "_a", deps = ["//tests/cc/clash_a:common_thrift"])
     util.helper_target(cc_thrift_library, name = name + "_b", deps = ["//tests/cc/clash_b:common_thrift"])
@@ -388,6 +419,7 @@ def cc_thrift_aspect_test_suite(name):
             _test_header_clash_through_thrift_deps,
             _test_header_clash_across_closures,
             _test_single_dep_validates_through_its_aspect,
+            _test_union_without_cc_thrift_toolchain,
             _test_same_basename,
             _test_foreign_rule_shares_outputs,
             _test_include_path_validation,

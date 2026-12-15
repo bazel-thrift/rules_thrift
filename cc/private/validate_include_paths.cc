@@ -106,7 +106,7 @@ bool ReadParamFile(const char* path, IncludePathChecker& checker) {
       checker.AddSource(line, owner);
     }
   }
-  return in_sources;
+  return in_headers;
 }
 
 }  // namespace

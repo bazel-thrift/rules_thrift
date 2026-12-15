@@ -1,0 +1,34 @@
+constraint_setting(name = "cc_thrift_slot")
+
+constraint_value(
+    name = "with_cc_thrift",
+    constraint_setting = ":cc_thrift_slot",
+)
+
+constraint_value(
+    name = "without_cc_thrift",
+    constraint_setting = ":cc_thrift_slot",
+    visibility = ["//tests:__subpackages__"],
+)
+
+platform(
+    name = "with_cc_thrift_platform",
+    constraint_values = [":with_cc_thrift"],
+    parents = ["@platforms//host"],
+    visibility = ["//tests:__subpackages__"],
+)
+
+platform(
+    name = "without_cc_thrift_platform",
+    constraint_values = [":without_cc_thrift"],
+    parents = ["@platforms//host"],
+    visibility = ["//tests:__subpackages__"],
+)
+
+toolchain(
+    name = "cc_thrift_toolchain",
+    exec_compatible_with = [":with_cc_thrift"],
+    toolchain = "//tests/toolchains:fake_cc_thrift",
+    toolchain_type = "//cc:toolchain_type",
+    visibility = ["//tests:__subpackages__"],
+)
