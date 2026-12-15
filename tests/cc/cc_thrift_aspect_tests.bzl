@@ -40,11 +40,30 @@ def _test_default_include_root(name):
 def _test_default_include_root_impl(env, target):
     action = env.expect.that_target(target).action_named("ThriftCcGen")
     action.contains_flag_values([("--gen", "mstch_cpp2:include_prefix=tests/cc")])
-    env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["tests/cc"])
+    env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["."])
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
     env.expect.that_collection(out).contains_predicate(matching.str_endswith(
         "/bin/tests/cc/_cc_thrift/test_default_include_root_subject/default/gen/tests/cc/gen-cpp2",
+    ))
+
+def _test_package_include_root(name):
+    util.helper_target(
+        thrift_library,
+        name = name + "_subject",
+        srcs = ["default.thrift"],
+        strip_include_prefix = ".",
+    )
+    _aspect_test(name, _test_package_include_root_impl, name + "_subject")
+
+def _test_package_include_root_impl(env, target):
+    action = env.expect.that_target(target).action_named("ThriftCcGen")
+    action.contains_flag_values([("--gen", "mstch_cpp2:include_prefix=tests/cc")])
+    env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["tests/cc"])
+    out = _flag_values(action, "-out")
+    env.expect.that_collection(out).has_size(1)
+    env.expect.that_collection(out).contains_predicate(matching.str_endswith(
+        "/bin/tests/cc/_cc_thrift/test_package_include_root_subject/default/gen/tests/cc/gen-cpp2",
     ))
 
 def _test_root_package(name):
@@ -86,7 +105,7 @@ def _test_apache_shaped_toolchain(name):
 def _test_apache_shaped_toolchain_impl(env, target):
     action = env.expect.that_target(target).action_named("ThriftCcGen")
     action.contains_flag_values([("--gen", "cpp")])
-    env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["tests/cc"])
+    env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["."])
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
     env.expect.that_collection(out).contains_predicate(matching.str_endswith(
@@ -183,6 +202,7 @@ def cc_thrift_aspect_test_suite(name):
         name = name,
         tests = [
             _test_default_include_root,
+            _test_package_include_root,
             _test_root_package,
             _test_repository_root_prefix,
             _test_apache_shaped_toolchain,

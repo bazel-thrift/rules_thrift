@@ -4,7 +4,6 @@ load("@rules_thrift//thrift:defs.bzl", "thrift_library")
 thrift_library(
     name = "shape_thrift",
     srcs = ["shape.thrift"],
-    strip_include_prefix = "/",
     deps = ["//idl/nested:point_thrift"],
 )
 

@@ -18,9 +18,21 @@ def _test_default_include_root(name):
 
 def _test_default_include_root_impl(env, target):
     info = target[ThriftInfo]
-    env.expect.that_str(info.include_root).equals("tests/thrift")
+    env.expect.that_str(info.include_root).equals(".")
     env.expect.that_collection(_paths(info.direct_sources)).contains_exactly(["tests/thrift/default.thrift"])
-    env.expect.that_collection(info.transitive_include_roots.to_list()).contains_exactly(["tests/thrift"])
+    env.expect.that_collection(info.transitive_include_roots.to_list()).contains_exactly(["."])
+
+def _test_package_include_root(name):
+    util.helper_target(
+        thrift_library,
+        name = name + "_subject",
+        srcs = ["default.thrift"],
+        strip_include_prefix = ".",
+    )
+    analysis_test(name = name, impl = _test_package_include_root_impl, target = name + "_subject")
+
+def _test_package_include_root_impl(env, target):
+    env.expect.that_str(target[ThriftInfo].include_root).equals("tests/thrift")
 
 def _test_root_package_include_root(name):
     analysis_test(name = name, impl = _test_root_package_include_root_impl, target = "//:root_package_fixture")
@@ -125,7 +137,7 @@ def _test_transitive_info_impl(env, target):
         "tests/thrift/leaf.thrift",
     ])
     env.expect.that_collection(info.transitive_include_roots.to_list()).contains_exactly([
-        "tests/thrift",
+        ".",
         "tests/thrift/rel",
     ])
 
@@ -139,6 +151,7 @@ def thrift_library_test_suite(name):
         name = name,
         tests = [
             _test_default_include_root,
+            _test_package_include_root,
             _test_root_package_include_root,
             _test_relative_prefix,
             _test_repository_root_prefix,

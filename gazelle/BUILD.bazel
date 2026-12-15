@@ -24,7 +24,10 @@ go_library(
 
 go_test(
     name = "gazelle_test",
-    srcs = ["fileinfo_test.go"],
+    srcs = [
+        "fileinfo_test.go",
+        "generate_test.go",
+    ],
     embed = [":gazelle"],
 )
 

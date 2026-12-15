@@ -136,8 +136,10 @@ func stripIncludePrefix(pkg string, src source, includeRoots []string) string {
 		}
 	}
 	switch {
-	case root == pkg:
+	case root == "" || root == ".":
 		return ""
+	case root == pkg:
+		return "."
 	case pkg == "":
 		return root
 	case strings.HasPrefix(root, pkg+"/"):

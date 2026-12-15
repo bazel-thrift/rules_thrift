@@ -31,8 +31,10 @@ Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/s
 
 - `thrift_library` owns `.thrift` files. Its `deps` are the libraries its files `include`. The
   compiler only sees declared files, so an undeclared include fails code generation.
-- `include` paths are relative to the library's include root: its package, or the directory
-  named by `strip_include_prefix`.
+- `include` paths are relative to the library's include root. By default it is the repository
+  root, as for `proto_library` imports, so a file includes `<package>/common.thrift`.
+  `strip_include_prefix` names another root: `"."` for the package, a path relative to the
+  package, or one that starts with `/` for a path from the repository root.
 - `ThriftInfo` carries the transitive sources and include roots as depsets. No rule flattens
   them; they reach the compiler through `Args.add_all`.
 - Code is generated once per `thrift_library`, from its own sources. Two language targets that

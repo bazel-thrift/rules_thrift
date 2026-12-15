@@ -61,9 +61,11 @@ code once for each thrift_library in the graph, from its own srcs.
             doc = "The C++ libraries that the cpp_include statements in srcs name.",
         ),
         "strip_include_prefix": attr.string(
+            default = "/",
             doc = """The directory that `include` paths are relative to, for srcs and for files
 that include them. Relative to the package, or to the repository root when it starts with /.
-The default is the package directory.""",
+The default is the repository root, so `include` paths start with the package path; "." is the
+package directory.""",
         ),
         "generator_options": attr.string_list_dict(
             doc = """Extra generator options for srcs, by generator name. For example,

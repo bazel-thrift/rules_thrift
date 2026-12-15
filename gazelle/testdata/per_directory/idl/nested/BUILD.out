@@ -4,7 +4,6 @@ load("@rules_thrift//thrift:defs.bzl", "thrift_library")
 thrift_library(
     name = "point_thrift",
     srcs = ["point.thrift"],
-    strip_include_prefix = "/",
 )
 
 cc_thrift_library(
