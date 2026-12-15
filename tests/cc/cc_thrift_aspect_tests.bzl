@@ -29,9 +29,9 @@ def _aspect_test(name, impl, target, toolchains = _FAKE_TOOLCHAINS):
         config_settings = {"//command_line_option:extra_toolchains": toolchains},
     )
 
-def _include_dirs(action):
+def _flag_values(action, flag):
     argv = action.actual.argv
-    return [argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == "-I"]
+    return [argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == flag]
 
 def _test_default_include_root(name):
     util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"])
@@ -40,8 +40,10 @@ def _test_default_include_root(name):
 def _test_default_include_root_impl(env, target):
     action = env.expect.that_target(target).action_named("ThriftCcGen")
     action.contains_flag_values([("--gen", "mstch_cpp2:include_prefix=tests/cc")])
-    env.expect.that_collection(_include_dirs(action)).contains_exactly(["tests/cc"])
-    action.argv().contains_predicate(matching.str_matches(
+    env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["tests/cc"])
+    out = _flag_values(action, "-out")
+    env.expect.that_collection(out).has_size(1)
+    env.expect.that_collection(out).contains_predicate(matching.str_matches(
         "*/bin/tests/cc/_cc_thrift/test_default_include_root_subject/default/hdrs/tests/cc/gen-cpp2",
     ))
 
@@ -51,8 +53,10 @@ def _test_root_package(name):
 def _test_root_package_impl(env, target):
     action = env.expect.that_target(target).action_named("ThriftCcGen")
     action.contains_flag_values([("--gen", "mstch_cpp2:include_prefix=")])
-    env.expect.that_collection(_include_dirs(action)).contains_exactly(["."])
-    action.argv().contains_predicate(matching.str_matches(
+    env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["."])
+    out = _flag_values(action, "-out")
+    env.expect.that_collection(out).has_size(1)
+    env.expect.that_collection(out).contains_predicate(matching.str_matches(
         "*/bin/_cc_thrift/root_package_fixture/root_package_fixture/hdrs/gen-cpp2",
     ))
 
@@ -68,8 +72,10 @@ def _test_repository_root_prefix(name):
 def _test_repository_root_prefix_impl(env, target):
     action = env.expect.that_target(target).action_named("ThriftCcGen")
     action.contains_flag_values([("--gen", "mstch_cpp2:include_prefix=tests/cc/abs")])
-    env.expect.that_collection(_include_dirs(action)).contains_exactly(["."])
-    action.argv().contains_predicate(matching.str_matches(
+    env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["."])
+    out = _flag_values(action, "-out")
+    env.expect.that_collection(out).has_size(1)
+    env.expect.that_collection(out).contains_predicate(matching.str_matches(
         "*/bin/tests/cc/_cc_thrift/test_repository_root_prefix_subject/absolute/hdrs/tests/cc/abs/gen-cpp2",
     ))
 
@@ -80,8 +86,10 @@ def _test_apache_shaped_toolchain(name):
 def _test_apache_shaped_toolchain_impl(env, target):
     action = env.expect.that_target(target).action_named("ThriftCcGen")
     action.contains_flag_values([("--gen", "cpp")])
-    env.expect.that_collection(_include_dirs(action)).contains_exactly(["tests/cc"])
-    action.argv().contains_predicate(matching.str_matches(
+    env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["tests/cc"])
+    out = _flag_values(action, "-out")
+    env.expect.that_collection(out).has_size(1)
+    env.expect.that_collection(out).contains_predicate(matching.str_matches(
         "*/bin/tests/cc/_cc_thrift/test_apache_shaped_toolchain_subject/default/hdrs/tests/cc/gen-cpp",
     ))
     action.argv().not_contains_predicate(matching.str_matches("*mstch_cpp2*"))
@@ -156,9 +164,9 @@ def _test_consumer_isystem_count(name):
 def _test_consumer_isystem_count_impl(env, target):
     action = env.expect.that_target(target).action_generating("{package}/_objs/{name}/consumer.o")
     generated = [
-        arg
-        for arg in action.actual.argv
-        if "/_cc_thrift/test_consumer_isystem_count_thrift/" in arg
+        directory
+        for directory in _flag_values(action, "-isystem")
+        if "/_cc_thrift/test_consumer_isystem_count_thrift/" in directory
     ]
     env.expect.that_collection(generated).has_size(5)
 
