@@ -1,4 +1,4 @@
 docs/*.md linguist-generated=true
 
-docs export-ignore
+docs/BUILD.bazel export-ignore
 tests export-ignore
