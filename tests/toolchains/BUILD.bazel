@@ -1,0 +1,36 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//cc:defs.bzl", "cc_thrift_toolchain")
+load("//thrift:defs.bzl", "thrift_toolchain")
+load(":fake_executable.bzl", "fake_executable")
+load(":toolchain_tests.bzl", "toolchain_test_suite")
+
+fake_executable(name = "fake_compiler")
+
+cc_library(name = "fake_runtime")
+
+thrift_toolchain(
+    name = "fake_thrift",
+    compiler = ":fake_compiler",
+    compiler_flags = ["--strict"],
+)
+
+toolchain(
+    name = "fake_thrift_toolchain",
+    toolchain = ":fake_thrift",
+    toolchain_type = "//thrift:toolchain_type",
+    visibility = ["//tests:__subpackages__"],
+)
+
+cc_thrift_toolchain(
+    name = "fake_cc_thrift",
+    runtime = [":fake_runtime"],
+)
+
+toolchain(
+    name = "fake_cc_thrift_toolchain",
+    toolchain = ":fake_cc_thrift",
+    toolchain_type = "//cc:toolchain_type",
+    visibility = ["//tests:__subpackages__"],
+)
+
+toolchain_test_suite(name = "toolchain_tests")

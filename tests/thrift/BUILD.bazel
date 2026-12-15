@@ -1,0 +1,3 @@
+load(":thrift_library_tests.bzl", "thrift_library_test_suite")
+
+thrift_library_test_suite(name = "thrift_library_tests")

@@ -1,0 +1,8 @@
+load("//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "root_package_fixture",
+    srcs = ["root_package_fixture.thrift"],
+    tags = ["manual"],
+    visibility = ["//tests:__subpackages__"],
+)
