@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/label"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/rule"
@@ -70,7 +71,7 @@ func (*thriftLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 		generated[name] = true
 
 		ccDeps := tc.ccDepsOf(info.cppIncludes)
-		setAspectHints(lib, args.File, args.Rel, len(ccDeps) > 0)
+		setAspectHints(lib, args.File, args.Config, args.Rel, len(ccDeps) > 0)
 		if len(ccDeps) > 0 {
 			hint := rule.NewRule(ccThriftHintKind, name+ccHintSuffix)
 			hint.SetAttr("deps", ccDeps)
@@ -179,14 +180,19 @@ func stripIncludePrefixFor(pkg, root string) string {
 // setAspectHints sets aspect_hints of lib to those of the rule with its name in f, without the
 // <name>_cc_hint that Gazelle generates, plus that hint when withHint is true. aspect_hints is
 // shared by every aspect, so hints that Gazelle does not generate are kept in their order. A
-// value that is not a plain list of strings, such as a select, is kept as it is.
-func setAspectHints(lib *rule.Rule, f *rule.File, pkg string, withHint bool) {
+// value that is not a plain list of strings, such as a select, is kept as it is, and when lib
+// needs its hint the log says which label to add by hand.
+func setAspectHints(lib *rule.Rule, f *rule.File, c *config.Config, pkg string, withHint bool) {
 	own := lib.Name() + ccHintSuffix
 	var hints []string
-	if existing := existingRule(f, lib.Kind(), lib.Name()); existing != nil && existing.Attr("aspect_hints") != nil {
+	if existing := existingRule(f, c, lib.Kind(), lib.Name()); existing != nil && existing.Attr("aspect_hints") != nil {
 		values := existing.AttrStrings("aspect_hints")
 		if values == nil {
-			log.Printf("//%s:%s: aspect_hints is not a list of strings; leaving it as it is", pkg, lib.Name())
+			if withHint {
+				log.Printf("//%s:%s: aspect_hints is not a list of strings; leaving it as it is. Add \":%s\" to it by hand: it carries the C++ libraries of the cpp_include lines of its sources", pkg, lib.Name(), own)
+			} else {
+				log.Printf("//%s:%s: aspect_hints is not a list of strings; leaving it as it is", pkg, lib.Name())
+			}
 			lib.SetAttr("aspect_hints", existing.Attr("aspect_hints"))
 			return
 		}
@@ -204,12 +210,18 @@ func setAspectHints(lib *rule.Rule, f *rule.File, pkg string, withHint bool) {
 	}
 }
 
-func existingRule(f *rule.File, kind, name string) *rule.Rule {
+// existingRule returns the rule of f with the given name and kind, or with the kind that
+// # gazelle:map_kind maps it to, since the file holds rules under their mapped kind.
+func existingRule(f *rule.File, c *config.Config, kind, name string) *rule.Rule {
 	if f == nil {
 		return nil
 	}
+	kinds := map[string]bool{kind: true}
+	if mapped, ok := c.KindMap[kind]; ok {
+		kinds[mapped.KindName] = true
+	}
 	for _, r := range f.Rules {
-		if r.Kind() == kind && r.Name() == name {
+		if kinds[r.Kind()] && r.Name() == name {
 			return r
 		}
 	}
