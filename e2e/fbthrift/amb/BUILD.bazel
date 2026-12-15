@@ -1,0 +1,29 @@
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+load("//cc:foreign.bzl", "thrift_archives")
+
+thrift_library(
+    name = "left_thrift",
+    srcs = ["left/sub/shared.thrift"],
+    strip_include_prefix = "left",
+)
+
+thrift_library(
+    name = "right_thrift",
+    srcs = ["right/sub/shared.thrift"],
+    strip_include_prefix = "right",
+)
+
+thrift_library(
+    name = "user_thrift",
+    srcs = ["user.thrift"],
+    deps = [
+        ":left_thrift",
+        ":right_thrift",
+    ],
+)
+
+thrift_archives(
+    name = "user_archives",
+    tags = ["manual"],
+    deps = [":user_thrift"],
+)
