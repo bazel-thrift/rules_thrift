@@ -1,5 +1,5 @@
 load("@gazelle//:def.bzl", "gazelle_binary", "gazelle_generation_test")
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_go//go:def.bzl", "go_library", "go_test", "nogo")
 
 go_library(
     name = "gazelle",
@@ -43,3 +43,9 @@ gazelle_binary(
     "root_relative",
     "tree",
 ]]
+
+nogo(
+    name = "nogo",
+    vet = True,
+    visibility = ["//visibility:public"],
+)
