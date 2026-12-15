@@ -1,0 +1,8 @@
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "palette_thrift",
+    srcs = ["palette.thrift"],
+    strip_include_prefix = ".",
+    visibility = ["//paint:__pkg__"],
+)

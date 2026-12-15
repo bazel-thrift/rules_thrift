@@ -23,3 +23,12 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "bare_include_test",
+    srcs = ["bare_include_test.cc"],
+    deps = [
+        "//paint:brush_cc_thrift",
+        "@googletest//:gtest_main",
+    ],
+)

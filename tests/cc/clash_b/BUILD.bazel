@@ -1,0 +1,8 @@
+load("//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "common_thrift",
+    srcs = ["common.thrift"],
+    strip_include_prefix = ".",
+    visibility = ["//tests/cc:__pkg__"],
+)

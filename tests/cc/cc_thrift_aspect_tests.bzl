@@ -20,13 +20,14 @@ _APACHE_SHAPED_TOOLCHAINS = [
 
 _ASPECT_ACTIONS = util.make_testing_aspect(aspects = [default_cc_thrift_aspect])
 
-def _aspect_test(name, impl, target, toolchains = _FAKE_TOOLCHAINS):
+def _aspect_test(name, impl, target, toolchains = _FAKE_TOOLCHAINS, expect_failure = False):
     analysis_test(
         name = name,
         impl = impl,
         target = target,
         testing_aspect = _ASPECT_ACTIONS,
         config_settings = {"//command_line_option:extra_toolchains": toolchains},
+        expect_failure = expect_failure,
     )
 
 def _flag_values(action, flag):
@@ -58,12 +59,12 @@ def _test_package_include_root(name):
 
 def _test_package_include_root_impl(env, target):
     action = env.expect.that_target(target).action_named("ThriftCcGen")
-    action.contains_flag_values([("--gen", "mstch_cpp2:include_prefix=tests/cc")])
+    action.contains_flag_values([("--gen", "mstch_cpp2:include_prefix=.")])
     env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["tests/cc"])
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
     env.expect.that_collection(out).contains_predicate(matching.str_endswith(
-        "/bin/tests/cc/_cc_thrift/test_package_include_root_subject/default/gen/tests/cc/gen-cpp2",
+        "/bin/tests/cc/_cc_thrift/test_package_include_root_subject/default/gen/gen-cpp2",
     ))
 
 def _test_root_package(name):
@@ -192,6 +193,54 @@ def _test_consumer_isystem_count_impl(env, target):
         for number in range(1, 6)
     ])
 
+def _test_header_clash_between_deps(name):
+    util.helper_target(
+        cc_thrift_library,
+        name = name + "_subject",
+        deps = ["//tests/cc/clash_a:common_thrift", "//tests/cc/clash_b:common_thrift"],
+    )
+    _aspect_test(name, _test_header_clash_impl, name + "_subject", expect_failure = True)
+
+def _test_header_clash_through_thrift_deps(name):
+    util.helper_target(
+        thrift_library,
+        name = name + "_thrift",
+        srcs = ["default.thrift"],
+        deps = ["//tests/cc/clash_a:common_thrift", "//tests/cc/clash_b:common_thrift"],
+    )
+    util.helper_target(cc_thrift_library, name = name + "_subject", deps = [name + "_thrift"])
+    _aspect_test(name, _test_header_clash_impl, name + "_subject", expect_failure = True)
+
+def _test_header_clash_impl(env, target):
+    env.expect.that_target(target).failures().contains_predicate(matching.all(
+        matching.str_matches("*gen-cpp2/common_*.h*"),
+        matching.str_matches("*//tests/cc/clash_a:common_thrift*"),
+        matching.str_matches("*//tests/cc/clash_b:common_thrift*"),
+    ))
+
+def _test_header_clash_across_closures(name):
+    util.helper_target(cc_thrift_library, name = name + "_a", deps = ["//tests/cc/clash_a:common_thrift"])
+    util.helper_target(cc_thrift_library, name = name + "_b", deps = ["//tests/cc/clash_b:common_thrift"])
+    util.helper_target(cc_library, name = name + "_subject", srcs = ["consumer.cc"], deps = [name + "_a", name + "_b"])
+    analysis_test(
+        name = name,
+        impl = _test_header_clash_across_closures_impl,
+        target = name + "_subject",
+        config_settings = {"//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS},
+    )
+
+def _test_header_clash_across_closures_impl(env, target):
+    action = env.expect.that_target(target).action_generating("{package}/_objs/{name}/consumer.o")
+    generated = [
+        directory[directory.index("/bin/"):]
+        for directory in _flag_values(action, "-isystem")
+        if "/_cc_thrift/common_thrift/" in directory
+    ]
+    env.expect.that_collection(generated).contains_exactly([
+        "/bin/tests/cc/clash_a/_cc_thrift/common_thrift/common/gen",
+        "/bin/tests/cc/clash_b/_cc_thrift/common_thrift/common/gen",
+    ])
+
 def cc_thrift_aspect_test_suite(name):
     """Declares the analysis tests for the C++ aspect and cc_thrift_library.
 
@@ -210,5 +259,8 @@ def cc_thrift_aspect_test_suite(name):
             _test_providers,
             _test_output_group,
             _test_consumer_isystem_count,
+            _test_header_clash_between_deps,
+            _test_header_clash_through_thrift_deps,
+            _test_header_clash_across_closures,
         ],
     )
