@@ -1,7 +1,7 @@
 """cc_thrift_library: C++ code for a graph of thrift_library targets."""
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
-load("@bazel_tools//tools/cpp:toolchain_utils.bzl", "find_cpp_toolchain", "use_cpp_toolchain")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//thrift:providers.bzl", "ThriftInfo")
@@ -93,7 +93,7 @@ def _cc_thrift_aspect_impl(target, ctx):
     generated = [_generate(ctx, thrift, cc_thrift, info, src) for src in info.direct_sources]
     deps = [dep[CcThriftInfo].cc_info for dep in ctx.rule.attr.deps] + [dep[CcInfo] for dep in ctx.rule.attr.cc_deps] + [cc_thrift.runtime]
 
-    cc_toolchain = find_cpp_toolchain(ctx)
+    cc_toolchain = find_cc_toolchain(ctx)
     feature_configuration = cc_common.configure_features(
         ctx = ctx,
         cc_toolchain = cc_toolchain,
@@ -148,7 +148,7 @@ def _cc_thrift_aspect(name, thrift_toolchain_type, cc_thrift_toolchain_type):
         },
         required_providers = [ThriftInfo],
         provides = [CcThriftInfo],
-        toolchains = [str(thrift_toolchain_type), str(cc_thrift_toolchain_type)] + use_cpp_toolchain(),
+        toolchains = [str(thrift_toolchain_type), str(cc_thrift_toolchain_type)] + use_cc_toolchain(),
         fragments = ["cpp"],
     )
 
