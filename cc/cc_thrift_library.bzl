@@ -4,7 +4,6 @@ load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cc/private:validation.bzl", "VALIDATE_INCLUDE_PATHS")
 load("//thrift:providers.bzl", "ThriftInfo")
 load(":providers.bzl", "CcThriftHintInfo", "CcThriftInfo")
 
@@ -107,7 +106,7 @@ def _thrift_deps(target, ctx):
 def _hint_cc_infos(ctx):
     return [hint[CcThriftHintInfo].cc_info for hint in ctx.rule.attr.aspect_hints if CcThriftHintInfo in hint]
 
-def _validate_include_paths(ctx, info, sources):
+def _validate_include_paths(ctx, cc_thrift, info, sources):
     output = ctx.actions.declare_file("%s/%s.include_paths" % (_output_dir(ctx), ctx.label.name))
     output_arg = ctx.actions.args()
     output_arg.add(output)
@@ -117,8 +116,8 @@ def _validate_include_paths(ctx, info, sources):
     args.add_all(info.transitive_include_roots)
     args.add("--sources")
     args.add_all(sources, map_each = _source_args)
-    ctx.actions.run_shell(
-        command = VALIDATE_INCLUDE_PATHS,
+    ctx.actions.run(
+        executable = cc_thrift.include_path_validator,
         arguments = [output_arg, args],
         outputs = [output],
         mnemonic = "ThriftCcValidateIncludePaths",
@@ -175,7 +174,7 @@ def _cc_thrift_aspect_impl(target, ctx):
         [(output.header_stem, str(ctx.label)) for output in generated],
         transitive = [dep[_GeneratedHeadersInfo].headers for dep in thrift_deps],
     ))
-    validation = _validate_include_paths(ctx, info, sources)
+    validation = _validate_include_paths(ctx, cc_thrift, info, sources)
     return [headers, _ThriftSourcesInfo(sources = sources), OutputGroupInfo(_validation = depset([validation])), CcThriftInfo(
         cc_info = CcInfo(
             compilation_context = compilation_context,

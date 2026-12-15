@@ -13,6 +13,7 @@ def _cc_thrift_toolchain_impl(ctx):
             output_dir = ctx.attr.output_dir,
             runtime = cc_common.merge_cc_infos(cc_infos = [dep[CcInfo] for dep in ctx.attr.runtime]),
             copts = ctx.attr.copts,
+            include_path_validator = ctx.attr.include_path_validator[DefaultInfo].files_to_run,
         ),
     )]
 
@@ -42,6 +43,12 @@ cc_thrift_toolchain = rule(
         ),
         "copts": attr.string_list(
             doc = "Compile flags for the generated sources.",
+        ),
+        "include_path_validator": attr.label(
+            default = "//cc/private:validate_include_paths",
+            executable = True,
+            cfg = "exec",
+            doc = "Checks that no include path names two .thrift files. The default builds from source with the C++ toolchain of the execution platform; set a prebuilt one where there is none. It runs as <tool> <output> <param file>, see the README.",
         ),
     },
 )

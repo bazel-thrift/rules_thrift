@@ -90,7 +90,7 @@ attribute fails with a provider returned twice. Use one `cc_thrift_library_rule`
 | Type | Rule | Provides |
 |---|---|---|
 | `@rules_thrift//thrift:toolchain_type` | `thrift_toolchain` | The compiler, its flags, data and environment |
-| `@rules_thrift//cc:toolchain_type` | `cc_thrift_toolchain` | Generator, its options, the runtime `CcInfo` and compile flags |
+| `@rules_thrift//cc:toolchain_type` | `cc_thrift_toolchain` | Generator, its options, the runtime `CcInfo`, compile flags and the include path validator |
 
 The rules do not depend on a particular compiler. `e2e/fbthrift` registers the `thrift1`
 compiler and `protocol` runtime of the `fbthrift` module:
@@ -106,3 +106,13 @@ cc_thrift_toolchain(
     runtime = ["@fbthrift//:protocol"],
 )
 ```
+
+`cc_thrift_toolchain` also takes `include_path_validator`, the tool of the include path check.
+Its default, `@rules_thrift//cc/private:validate_include_paths`, is a small C++ program built
+for the execution platform, so that platform needs a C++ toolchain. Where it has none, for
+example with a prebuilt compiler and only a target C++ toolchain, set a prebuilt validator. It
+runs as `<tool> <output> <param file>`. The param file has one entry per line: the include
+roots (`.` for the repository root), then `--sources`, then a source path and its owner label
+for every `.thrift` file of the closure. The tool reports each include path that names two
+files on stderr and exits non-zero, or writes an empty `<output>` and exits 0. It exits non-zero
+on a file of another shape.

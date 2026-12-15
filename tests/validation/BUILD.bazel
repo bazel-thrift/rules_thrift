@@ -1,12 +1,9 @@
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load(":script_file.bzl", "validation_script")
-
-validation_script(name = "validate_include_paths")
 
 sh_test(
     name = "validate_include_paths_test",
-    size = "medium",
+    size = "small",
     srcs = ["validate_include_paths_test.sh"],
-    args = ["$(rootpath :validate_include_paths)"],
-    data = [":validate_include_paths"],
+    args = ["$(rootpath //cc/private:validate_include_paths)"],
+    data = ["//cc/private:validate_include_paths"],
 )

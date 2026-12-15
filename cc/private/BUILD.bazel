@@ -1,0 +1,7 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "validate_include_paths",
+    srcs = ["validate_include_paths.cc"],
+    visibility = ["//visibility:public"],
+)

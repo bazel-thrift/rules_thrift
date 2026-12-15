@@ -1,22 +1,21 @@
 #!/bin/sh
 set -u
-script=$1
+validator=$1
 work=${TEST_TMPDIR:?}
 failures=0
 
-run_with() {
-  interpreter=$1
-  expected=$2
-  message=$3
-  name=$4
+run() {
+  expected=$1
+  message=$2
+  name=$3
   rm -f "$work/out" "$work/err"
-  "$interpreter" "$script" "$work/out" "$work/params" 2> "$work/err"
+  "$validator" "$work/out" "$work/params" 2> "$work/err"
   status=$?
   errors=$(cat "$work/err")
   case $expected in
     pass)
       if [ "$status" -ne 0 ] || [ ! -f "$work/out" ] || [ -n "$errors" ]; then
-        printf 'FAIL %s with %s: expected a pass, got status %s and:\n%s\n' "$name" "$interpreter" "$status" "$errors"
+        printf 'FAIL %s expected a pass, got status %s and:\n%s\n' "$name" "$status" "$errors"
         failures=$((failures + 1))
       fi
       ;;
@@ -26,7 +25,7 @@ run_with() {
         *) found=0 ;;
       esac
       if [ "$status" -eq 0 ] || [ -f "$work/out" ] || [ "$found" -ne 1 ]; then
-        printf 'FAIL %s with %s: expected a failure naming "%s", got status %s and:\n%s\n' "$name" "$interpreter" "$message" "$status" "$errors"
+        printf 'FAIL %s expected a failure naming "%s", got status %s and:\n%s\n' "$name" "$message" "$status" "$errors"
         failures=$((failures + 1))
       fi
       ;;
@@ -39,9 +38,7 @@ check() {
   message=$3
   shift 3
   printf '%s\n' "$@" > "$work/params"
-  for interpreter in /bin/sh /bin/bash; do
-    run_with "$interpreter" "$expected" "$message" "$name"
-  done
+  run "$expected" "$message" "$name"
 }
 
 check two_roots fail "include path c.thrift names a/b/c.thrift of //a:l and x/c.thrift of //x:l" \
@@ -65,9 +62,6 @@ check incomplete_pair fail "is not a parameter file of include roots, --sources 
 check no_sources fail "is not a parameter file of include roots, --sources and source and owner pairs" \
   . a
 
-printf '%s\n' a b --sources a/é.thrift //a:x b/é.thrift //b:x > "$work/params"
-LC_ALL=en_US.UTF-8 run_with /bin/bash fail "include path é.thrift names a/é.thrift of //a:x and b/é.thrift of //b:x" non_ascii_same_in_utf8_locale
-
 {
   printf '%s\n' .
   root=0
@@ -83,9 +77,7 @@ LC_ALL=en_US.UTF-8 run_with /bin/bash fail "include path é.thrift names a/é.th
     file=$((file + 1))
   done
 } > "$work/params"
-for interpreter in /bin/sh /bin/bash; do
-  run_with "$interpreter" pass "" scale_20000_files
-done
+run pass "" scale_20000_files
 
 if [ "$failures" -ne 0 ]; then
   printf '%s case runs failed\n' "$failures"

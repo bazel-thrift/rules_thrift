@@ -36,6 +36,7 @@ CcThriftToolchainInfo = provider(
         "output_dir": "str: the directory, under the package, that headers are included from.",
         "runtime": "CcInfo: what the generated code links against.",
         "copts": "list[str]: compile flags for the generated sources.",
+        "include_path_validator": "FilesToRunProvider: the exec tool that checks that no include path names two .thrift files.",
     },
 )
 

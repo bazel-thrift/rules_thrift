@@ -6,6 +6,8 @@ load(":toolchain_tests.bzl", "toolchain_test_suite")
 
 fake_executable(name = "fake_compiler")
 
+fake_executable(name = "fake_validator")
+
 cc_library(name = "fake_runtime")
 
 thrift_toolchain(
@@ -23,6 +25,7 @@ toolchain(
 
 cc_thrift_toolchain(
     name = "fake_cc_thrift",
+    include_path_validator = ":fake_validator",
     runtime = [":fake_runtime"],
     visibility = ["//tests/toolchains:__subpackages__"],
 )

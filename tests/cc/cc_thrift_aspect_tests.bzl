@@ -322,7 +322,10 @@ def _test_include_path_validation_impl(env, target):
         "tests/cc/many/m1.thrift",
         str(Label("//tests/cc:test_include_path_validation_dep")),
     ])
-    action.inputs().contains_exactly([])
+    env.expect.that_str(argv[0]).contains("tests/toolchains/fake_validator.sh")
+    inputs = [input.short_path for input in action.actual.inputs.to_list()]
+    env.expect.that_collection(inputs).contains("tests/toolchains/fake_validator.sh")
+    env.expect.that_collection([path for path in inputs if path.endswith(".thrift")]).contains_exactly([])
     env.expect.that_target(target).output_group("_validation").contains_exactly([
         "tests/cc/_cc_thrift_cc/test_include_path_validation_subject.include_paths",
     ])
