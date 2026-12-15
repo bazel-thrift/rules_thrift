@@ -30,8 +30,9 @@ Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/s
 ## Requirements
 
 - Bazel 8.0.0 or later, with Bzlmod. The tests and `e2e/fbthrift` run on 8.0.0, 8.x and 9.x.
-  On 8.0.0 the Stardoc diff tests, tagged `stardoc_diff`, are left out: Stardoc there documents
-  a `name` attribute on the aspect, so its output differs from the checked-in reference.
+  On 8.0.0 the Stardoc diff tests, tagged `stardoc_diff`, are left out with `--config=floor`
+  (`--test_tag_filters=-stardoc_diff` in `.bazelrc`): Stardoc there documents a `name` attribute
+  on the aspect, so its output differs from the checked-in reference.
 - `rules_cc` 0.2.17 or later: earlier versions do not load with Bazel 9.
 - `bazel_skylib` 1.7.1 or later, the version that `rules_cc` 0.2.17 asks for. In this
   repository the dev dependencies resolve it to 1.8, so the floor is checked by forcing 1.7.1
