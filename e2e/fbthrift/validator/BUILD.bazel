@@ -1,0 +1,19 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_toolchain")
+
+cc_binary(
+    name = "permissive_validator",
+    srcs = ["permissive_validator.cc"],
+)
+
+cc_thrift_toolchain(
+    name = "permissive_cc",
+    include_path_validator = ":permissive_validator",
+    runtime = ["@fbthrift//:protocol"],
+)
+
+toolchain(
+    name = "permissive_cc_toolchain",
+    toolchain = ":permissive_cc",
+    toolchain_type = "@rules_thrift//cc:toolchain_type",
+)
