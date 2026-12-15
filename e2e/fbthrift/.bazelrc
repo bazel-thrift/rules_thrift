@@ -4,3 +4,7 @@ common --cxxopt=-std=c++20
 common --host_cxxopt=-std=c++20
 # Bazel 9 only: the BCR BUILD file of double-conversion uses cc_library without a load().
 common --incompatible_autoload_externally=+@rules_cc
+# Reads the build:linux line below on Linux hosts only.
+common --enable_platform_specific_config
+# gcc 14 on Linux arm64 rejects libunwind's inline asm in [GL]os-linux.c at -O0, the fastbuild default.
+build:linux --per_file_copt=external/libunwind[+]/src/aarch64/[GL]os-linux[.]c@-O2
