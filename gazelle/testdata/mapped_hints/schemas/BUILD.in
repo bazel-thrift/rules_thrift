@@ -24,3 +24,9 @@ my_thrift_library(
     }),
     strip_include_prefix = ".",
 )
+
+my_thrift_library(
+    name = "gone_thrift",
+    srcs = ["gone.thrift"],
+    strip_include_prefix = ".",
+)
