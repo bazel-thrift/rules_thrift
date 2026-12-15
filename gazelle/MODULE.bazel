@@ -1,6 +1,7 @@
 module(
     name = "gazelle_rules_thrift",
     version = "0.0.0",
+    bazel_compatibility = [">=8.2.0"],
 )
 
 bazel_dep(name = "gazelle", version = "0.55.0")

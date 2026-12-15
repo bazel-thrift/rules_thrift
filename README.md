@@ -34,6 +34,8 @@ Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/s
 - `bazel_skylib` 1.7.1 or later, the version that `rules_cc` 0.2.17 asks for. In this
   repository the dev dependencies resolve it to 1.8, so the floor is checked by forcing 1.7.1
   with Bazel 8; with Bazel 9 the `rules_cc` graph itself needs 1.8.
+- The Gazelle extension, a module of its own in `gazelle/`, needs Bazel 8.2.0 or later: its
+  `rules_go` 0.66.0 does not load on 8.0 and 8.1.
 
 ## API
 
