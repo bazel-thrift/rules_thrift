@@ -27,9 +27,8 @@ _ThriftSourcesInfo = provider(
 )
 
 _CHECK_INCLUDE_PATHS = """
+LC_ALL=C
 output=$1
-newline='
-'
 tab='\t'
 set -f
 
@@ -38,16 +37,24 @@ escape() {
     rest=$1
     while :; do
         case $rest in
-            *[_./-]*)
-                head=${rest%%[_./-]*}
+            *[!A-Za-z0-9]*)
+                head=${rest%%[!A-Za-z0-9]*}
                 rest=${rest#"$head"}
-                case $rest in
-                    _*) escaped=${escaped}${head}_u ;;
-                    /*) escaped=${escaped}${head}_s ;;
-                    .*) escaped=${escaped}${head}_d ;;
-                    -*) escaped=${escaped}${head}_h ;;
-                esac
+                character=${rest%"${rest#?}"}
                 rest=${rest#?}
+                case $character in
+                    _) code=_u ;;
+                    /) code=_s ;;
+                    .) code=_d ;;
+                    -) code=_h ;;
+                    +) code=_p ;;
+                    ~) code=_t ;;
+                    *)
+                        byte=$(printf '%d' "'$character")
+                        code=_x$(((byte + 256) % 256))x
+                        ;;
+                esac
+                escaped=$escaped$head$code
                 ;;
             *)
                 escaped=$escaped$rest
@@ -61,23 +68,8 @@ check() {
     eval "previous=\\${seen_$2-}"
     if [ -z "$previous" ]; then
         eval "seen_$2=\\$source\\$tab\\$owner"
-    else
-        report "$1"
+        return
     fi
-}
-
-check_other() {
-    case $others in
-        *"$newline$1$tab"*)
-            previous=${others#*"$newline$1$tab"}
-            previous=${previous%%"$newline"*}
-            report "$1"
-            ;;
-        *) others="$others$1$tab$source$tab$owner$newline" ;;
-    esac
-}
-
-report() {
     previous_source=${previous%%"$tab"*}
     if [ "$previous_source" != "$source" ]; then
         printf 'include path %s names %s of %s and %s of %s, under two include roots. thrift uses the first -I that has it, so give the files different paths under their include roots.\\n' "$1" "$previous_source" "${previous#*"$tab"}" "$source" "$owner" >&2
@@ -85,7 +77,7 @@ report() {
     fi
 }
 
-check_ancestors() {
+check_source() {
     escape "$source"
     escaped_source=$escaped
     if [ -n "$repository_root" ]; then
@@ -107,24 +99,7 @@ check_ancestors() {
     done
 }
 
-check_all_roots() {
-    IFS=$newline
-    for root in $roots; do
-        case $root in
-            .) check_other "$source" ;;
-            *)
-                case $source in
-                    "$root"/*) check_other "${source#"$root"/}" ;;
-                esac
-                ;;
-        esac
-    done
-    unset IFS
-}
-
-roots=''
 repository_root=''
-others=$newline
 status=0
 state=roots
 while IFS= read -r line; do
@@ -132,17 +107,12 @@ while IFS= read -r line; do
         roots)
             if [ "$line" = --sources ]; then
                 state=source
-                continue
+            elif [ "$line" = . ]; then
+                repository_root=1
+            else
+                escape "$line"
+                eval "root_$escaped=1"
             fi
-            roots=$roots$line$newline
-            case $line in
-                .) repository_root=1 ;;
-                *[!A-Za-z0-9_./-]*) ;;
-                *)
-                    escape "$line"
-                    eval "root_$escaped=1"
-                    ;;
-            esac
             continue
             ;;
         source)
@@ -153,10 +123,7 @@ while IFS= read -r line; do
     esac
     owner=$line
     state=source
-    case $source in
-        *[!A-Za-z0-9_./-]*) check_all_roots ;;
-        *) check_ancestors ;;
-    esac
+    check_source
 done < "$2"
 if [ "$state" != source ]; then
     printf '%s is not a parameter file of include roots, --sources and source and owner pairs\\n' "$2" >&2
