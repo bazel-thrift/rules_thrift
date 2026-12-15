@@ -1,0 +1,14 @@
+module(name = "rules_thrift_e2e_fbthrift")
+
+bazel_dep(name = "rules_thrift")
+local_path_override(
+    module_name = "rules_thrift",
+    path = "../..",
+)
+
+bazel_dep(name = "fbthrift", version = "2026.05.18.00")
+bazel_dep(name = "googletest", version = "1.17.0")
+bazel_dep(name = "libaio", version = "0.3.113.bcr.1")
+bazel_dep(name = "rules_cc", version = "0.2.18")
+
+register_toolchains("//:all")

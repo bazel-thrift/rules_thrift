@@ -1,0 +1,24 @@
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_toolchain")
+load("@rules_thrift//thrift:defs.bzl", "thrift_toolchain")
+
+thrift_toolchain(
+    name = "fbthrift",
+    compiler = "@fbthrift//:thrift1",
+)
+
+toolchain(
+    name = "fbthrift_toolchain",
+    toolchain = ":fbthrift",
+    toolchain_type = "@rules_thrift//thrift:toolchain_type",
+)
+
+cc_thrift_toolchain(
+    name = "fbthrift_cc",
+    runtime = ["@fbthrift//:protocol"],
+)
+
+toolchain(
+    name = "fbthrift_cc_toolchain",
+    toolchain = ":fbthrift_cc",
+    toolchain_type = "@rules_thrift//cc:toolchain_type",
+)

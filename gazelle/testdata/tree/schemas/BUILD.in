@@ -1,0 +1,27 @@
+# gazelle:thrift_tree schemas
+# gazelle:thrift_include_root schemas/thrift
+# gazelle:thrift_include_root schemas/commons
+# gazelle:thrift_srcs_dir preprocessed
+# gazelle:thrift_visibility //visibility:public
+# gazelle:thrift_cpp_include common/hash/dense_map.h //common/hash:dense_map
+# gazelle:thrift_cc_rule thrift_{base}_new visibility=//visibility:public
+# gazelle:thrift_cc_rule thrift_{base} compiler=fbthrift_old visibility=//visibility:public
+# gazelle:thrift_options_comment mstch_cpp2 CPP_GEN_FLAGS
+# gazelle:thrift_default_options mstch_cpp2 process_in_event_base
+# gazelle:thrift_generator_option ads mstch_cpp2 types_cpp_splits=8
+# gazelle:exclude schemas
+
+thrift_preprocess(
+    name = "thrift_preprocess",
+    srcs = glob(["schemas/**/*.thrift"]),
+)
+
+thrift_library(
+    name = "ads_thrift",
+    srcs = ["preprocessed/ads.thrift"],
+)
+
+thrift_library(
+    name = "removed_thrift",
+    srcs = ["preprocessed/removed.thrift"],
+)

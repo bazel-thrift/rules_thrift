@@ -1,0 +1,97 @@
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_library")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+# gazelle:thrift_tree schemas
+# gazelle:thrift_include_root schemas/thrift
+# gazelle:thrift_include_root schemas/commons
+# gazelle:thrift_srcs_dir preprocessed
+# gazelle:thrift_visibility //visibility:public
+# gazelle:thrift_cpp_include common/hash/dense_map.h //common/hash:dense_map
+# gazelle:thrift_cc_rule thrift_{base}_new visibility=//visibility:public
+# gazelle:thrift_cc_rule thrift_{base} compiler=fbthrift_old visibility=//visibility:public
+# gazelle:thrift_options_comment mstch_cpp2 CPP_GEN_FLAGS
+# gazelle:thrift_default_options mstch_cpp2 process_in_event_base
+# gazelle:thrift_generator_option ads mstch_cpp2 types_cpp_splits=8
+# gazelle:exclude schemas
+
+thrift_preprocess(
+    name = "thrift_preprocess",
+    srcs = glob(["schemas/**/*.thrift"]),
+)
+
+thrift_library(
+    name = "ads_thrift",
+    srcs = ["preprocessed/ads.thrift"],
+    cc_deps = ["//common/hash:dense_map"],
+    generator_options = {
+        "mstch_cpp2": [
+            "json",
+            "types_cpp_splits=8",
+        ],
+    },
+    strip_include_prefix = "preprocessed",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":common_thrift",
+        ":pin_thrift",
+    ],
+)
+
+thrift_library(
+    name = "common_thrift",
+    srcs = ["preprocessed/common.thrift"],
+    generator_options = {
+        "mstch_cpp2": [
+            "process_in_event_base",
+        ],
+    },
+    strip_include_prefix = "preprocessed",
+    visibility = ["//visibility:public"],
+)
+
+cc_thrift_library(
+    name = "thrift_common_new",
+    visibility = ["//visibility:public"],
+    deps = [":common_thrift"],
+)
+
+cc_thrift_library(
+    name = "thrift_common",
+    compiler = "fbthrift_old",
+    visibility = ["//visibility:public"],
+    deps = [":common_thrift"],
+)
+
+cc_thrift_library(
+    name = "thrift_ads_new",
+    visibility = ["//visibility:public"],
+    deps = [":ads_thrift"],
+)
+
+cc_thrift_library(
+    name = "thrift_ads",
+    compiler = "fbthrift_old",
+    visibility = ["//visibility:public"],
+    deps = [":ads_thrift"],
+)
+
+thrift_library(
+    name = "pin_thrift",
+    srcs = ["preprocessed/pin.thrift"],
+    strip_include_prefix = "preprocessed",
+    visibility = ["//visibility:public"],
+    deps = [":common_thrift"],
+)
+
+cc_thrift_library(
+    name = "thrift_pin_new",
+    visibility = ["//visibility:public"],
+    deps = [":pin_thrift"],
+)
+
+cc_thrift_library(
+    name = "thrift_pin",
+    compiler = "fbthrift_old",
+    visibility = ["//visibility:public"],
+    deps = [":pin_thrift"],
+)

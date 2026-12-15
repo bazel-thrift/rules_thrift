@@ -1,0 +1,3 @@
+# gazelle:thrift_include_root /lib
+# gazelle:thrift_library_name {base}_idl
+# gazelle:thrift_cc_rule {base}_cc_thrift

@@ -1,0 +1,24 @@
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_library")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+# gazelle:thrift_cc_rule bloom_filter_cc tags=manual
+# gazelle:thrift_cc_rule bloom_filter_cc_old compiler=old
+
+thrift_library(
+    name = "BloomFilter_idl",
+    srcs = ["BloomFilter.thrift"],
+    strip_include_prefix = "/lib",
+    deps = ["//lib/a:base_idl"],
+)
+
+cc_thrift_library(
+    name = "bloom_filter_cc",
+    tags = ["manual"],
+    deps = [":BloomFilter_idl"],
+)
+
+cc_thrift_library(
+    name = "bloom_filter_cc_old",
+    compiler = "old",
+    deps = [":BloomFilter_idl"],
+)

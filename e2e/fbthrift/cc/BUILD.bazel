@@ -1,0 +1,16 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_library")
+
+cc_thrift_library(
+    name = "shapes_cc_thrift",
+    deps = ["//idl:shapes_thrift"],
+)
+
+cc_test(
+    name = "shapes_test",
+    srcs = ["shapes_test.cc"],
+    deps = [
+        ":shapes_cc_thrift",
+        "@googletest//:gtest_main",
+    ],
+)

@@ -1,0 +1,2 @@
+# gazelle:thrift_cc_rule bloom_filter_cc tags=manual
+# gazelle:thrift_cc_rule bloom_filter_cc_old compiler=old

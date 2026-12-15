@@ -1,0 +1,65 @@
+# rules_thrift
+
+Bazel rules for Thrift, in the shape of rules_proto: `thrift_library` describes the IDL graph,
+and language rules generate code for it through an aspect.
+
+```starlark
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_library")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "common_thrift",
+    srcs = ["common.thrift"],
+)
+
+thrift_library(
+    name = "shapes_thrift",
+    srcs = ["shapes.thrift"],
+    generator_options = {"mstch_cpp2": ["types_cpp_splits=8"]},
+    deps = [":common_thrift"],
+)
+
+cc_thrift_library(
+    name = "shapes_cc_thrift",
+    deps = [":shapes_thrift"],
+)
+```
+
+Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/shapes_types.h"`.
+
+## Contracts
+
+- `thrift_library` owns `.thrift` files. Its `deps` are the libraries its files `include`. The
+  compiler only sees declared files, so an undeclared include fails code generation.
+- `include` paths are relative to the library's include root: its package, or the directory
+  named by `strip_include_prefix`.
+- `ThriftInfo` carries the transitive sources and include roots as depsets. No rule flattens
+  them; they reach the compiler through `Args.add_all`.
+- Code is generated once per `thrift_library`, from its own sources. Two language targets that
+  reach the same library share its generated code and objects.
+- Generated files are tree artifacts, so the rules never predict file names. Services,
+  `types_cpp_splits` shards and compiler versions need no per-target bookkeeping.
+- `generator_options` apply to the library they are set on, not to its deps.
+- `cc_deps` names the C++ libraries that `cpp_include` statements need.
+
+## Toolchains
+
+| Type | Rule | Provides |
+|---|---|---|
+| `@rules_thrift//thrift:toolchain_type` | `thrift_toolchain` | The compiler, its flags, data and environment |
+| `@rules_thrift//cc:toolchain_type` | `cc_thrift_toolchain` | Generator, its options, the runtime `CcInfo` and compile flags |
+
+The rules do not depend on a particular compiler. `e2e/fbthrift` registers the `thrift1`
+compiler and `protocol` runtime of the `fbthrift` module:
+
+```starlark
+thrift_toolchain(
+    name = "fbthrift",
+    compiler = "@fbthrift//:thrift1",
+)
+
+cc_thrift_toolchain(
+    name = "fbthrift_cc",
+    runtime = ["@fbthrift//:protocol"],
+)
+```

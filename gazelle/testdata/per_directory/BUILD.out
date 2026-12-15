@@ -1,0 +1,2 @@
+# gazelle:thrift_include_root .
+# gazelle:thrift_cc_rule {base}_cc_thrift
