@@ -43,8 +43,8 @@ def _test_default_include_root_impl(env, target):
     env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["tests/cc"])
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
-    env.expect.that_collection(out).contains_predicate(matching.str_matches(
-        "*/bin/tests/cc/_cc_thrift/test_default_include_root_subject/default/hdrs/tests/cc/gen-cpp2",
+    env.expect.that_collection(out).contains_predicate(matching.str_endswith(
+        "/bin/tests/cc/_cc_thrift/test_default_include_root_subject/default/hdrs/tests/cc/gen-cpp2",
     ))
 
 def _test_root_package(name):
@@ -56,8 +56,8 @@ def _test_root_package_impl(env, target):
     env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["."])
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
-    env.expect.that_collection(out).contains_predicate(matching.str_matches(
-        "*/bin/_cc_thrift/root_package_fixture/root_package_fixture/hdrs/gen-cpp2",
+    env.expect.that_collection(out).contains_predicate(matching.str_endswith(
+        "/bin/_cc_thrift/root_package_fixture/root_package_fixture/hdrs/gen-cpp2",
     ))
 
 def _test_repository_root_prefix(name):
@@ -75,8 +75,8 @@ def _test_repository_root_prefix_impl(env, target):
     env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["."])
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
-    env.expect.that_collection(out).contains_predicate(matching.str_matches(
-        "*/bin/tests/cc/_cc_thrift/test_repository_root_prefix_subject/absolute/hdrs/tests/cc/abs/gen-cpp2",
+    env.expect.that_collection(out).contains_predicate(matching.str_endswith(
+        "/bin/tests/cc/_cc_thrift/test_repository_root_prefix_subject/absolute/hdrs/tests/cc/abs/gen-cpp2",
     ))
 
 def _test_apache_shaped_toolchain(name):
@@ -89,8 +89,8 @@ def _test_apache_shaped_toolchain_impl(env, target):
     env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["tests/cc"])
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
-    env.expect.that_collection(out).contains_predicate(matching.str_matches(
-        "*/bin/tests/cc/_cc_thrift/test_apache_shaped_toolchain_subject/default/hdrs/tests/cc/gen-cpp",
+    env.expect.that_collection(out).contains_predicate(matching.str_endswith(
+        "/bin/tests/cc/_cc_thrift/test_apache_shaped_toolchain_subject/default/hdrs/tests/cc/gen-cpp",
     ))
     action.argv().not_contains_predicate(matching.str_matches("*mstch_cpp2*"))
 
