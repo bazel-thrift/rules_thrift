@@ -155,3 +155,32 @@ fixed with 0.1.0; until then, use a validator built from the same version of rul
 `e2e/fbthrift/validator` defines a toolchain with another validator, and
 `e2e/fbthrift/check_replaced_validator.sh` checks that a build runs it and does not build the
 default one.
+
+## Sandboxing and remote execution
+
+`ThriftCcGen` and `ThriftCcValidateIncludePaths` declare all their inputs and read no absolute
+path, so their action keys and outputs do not depend on where the workspace or the output base
+are: two checkouts at different paths get the same keys and the same files. They are not
+hermetic with respect to the host libraries, though. `thrift1` as `e2e/fbthrift` builds it and
+the default validator are dynamically linked C++ programs that load the dynamic loader and the
+C++ runtime of the execution machine, which are not inputs of the actions. A remote executor
+needs the same libraries as the machine that built the tools.
+
+Linux's hermetic sandbox mounts only declared inputs, so it needs those directories mounted. On
+Debian 13 these flags are enough:
+
+```
+build --experimental_use_hermetic_linux_sandbox
+build --sandbox_add_mount_pair=/usr/lib
+build --sandbox_add_mount_pair=/lib
+```
+
+`--experimental_use_hermetic_linux_sandbox` applies to every action that runs in
+`linux-sandbox`, including C++ compiles that use the compiler of the host. To put only these two
+actions in it, run the rest in another sandbox:
+
+```
+build --spawn_strategy=processwrapper-sandbox
+build --strategy=ThriftCcGen=linux-sandbox
+build --strategy=ThriftCcValidateIncludePaths=linux-sandbox
+```
