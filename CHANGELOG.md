@@ -12,7 +12,7 @@
 
 ### Added
 
-- Gazelle writes the C++ libraries of `thrift_cpp_include` into a `<library>_cc_hint` `cc_thrift_hint` named in `aspect_hints`, instead of `cc_deps`, and moves existing `cc_deps` there. It removes a `*_cc_hint` it no longer needs and keeps other hints.
+- Gazelle writes the C++ libraries of `thrift_cpp_include` into a `<library>_cc_hint` `cc_thrift_hint` named in `aspect_hints`, instead of `cc_deps`, and moves existing `cc_deps` there. It adds or removes only its own `<library>_cc_hint` in `aspect_hints`, keeps the other entries, and leaves a value that is not a list, such as a `select`, as it is. A `cc_thrift_hint` named `*_cc_hint` that Gazelle no longer needs is removed.
 - `cc_thrift_hint` and `CcThriftHintInfo`: the C++ libraries for generated code go in `aspect_hints` of the thrift target. `cc_deps` keeps working, and both add up.
 - The C++ aspect works on any rule that provides `ThriftInfo` and names its thrift dependencies in a list attribute called `deps`; other targets in `deps` are skipped, and a wrong contract fails naming the target.
 - `ThriftInfo` and `CcThriftInfo` check the type of every field when they are built, and fail naming the field. Every field is required.

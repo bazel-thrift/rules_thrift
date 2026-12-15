@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/bazelbuild/bazel-gazelle/label"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/rule"
 )
@@ -68,10 +69,11 @@ func (*thriftLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 		res.Imports = append(res.Imports, info.includes)
 		generated[name] = true
 
-		if ccDeps := tc.ccDepsOf(info.cppIncludes); len(ccDeps) > 0 {
+		ccDeps := tc.ccDepsOf(info.cppIncludes)
+		setAspectHints(lib, args.File, args.Rel, len(ccDeps) > 0)
+		if len(ccDeps) > 0 {
 			hint := rule.NewRule(ccThriftHintKind, name+ccHintSuffix)
 			hint.SetAttr("deps", ccDeps)
-			lib.SetAttr("aspect_hints", []string{":" + hint.Name()})
 			res.Gen = append(res.Gen, hint)
 			res.Imports = append(res.Imports, []string(nil))
 			generated[hint.Name()] = true
@@ -172,6 +174,54 @@ func stripIncludePrefixFor(pkg, root string) string {
 	default:
 		return "/" + root
 	}
+}
+
+// setAspectHints sets aspect_hints of lib to those of the rule with its name in f, without the
+// <name>_cc_hint that Gazelle generates, plus that hint when withHint is true. aspect_hints is
+// shared by every aspect, so hints that Gazelle does not generate are kept in their order. A
+// value that is not a plain list of strings, such as a select, is kept as it is.
+func setAspectHints(lib *rule.Rule, f *rule.File, pkg string, withHint bool) {
+	own := lib.Name() + ccHintSuffix
+	var hints []string
+	if existing := existingRule(f, lib.Kind(), lib.Name()); existing != nil && existing.Attr("aspect_hints") != nil {
+		values := existing.AttrStrings("aspect_hints")
+		if values == nil {
+			log.Printf("//%s:%s: aspect_hints is not a list of strings; leaving it as it is", pkg, lib.Name())
+			lib.SetAttr("aspect_hints", existing.Attr("aspect_hints"))
+			return
+		}
+		for _, value := range values {
+			if !namesHint(value, pkg, own) {
+				hints = append(hints, value)
+			}
+		}
+	}
+	if withHint {
+		hints = append(hints, ":"+own)
+	}
+	if len(hints) > 0 {
+		lib.SetAttr("aspect_hints", hints)
+	}
+}
+
+func existingRule(f *rule.File, kind, name string) *rule.Rule {
+	if f == nil {
+		return nil
+	}
+	for _, r := range f.Rules {
+		if r.Kind() == kind && r.Name() == name {
+			return r
+		}
+	}
+	return nil
+}
+
+func namesHint(value, pkg, hint string) bool {
+	l, err := label.Parse(value)
+	if err != nil || l.Repo != "" || l.Name != hint {
+		return false
+	}
+	return l.Relative || l.Pkg == pkg
 }
 
 func emptyRules(f *rule.File, generated map[string]bool) []*rule.Rule {
