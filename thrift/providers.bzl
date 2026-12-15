@@ -37,7 +37,8 @@ depsets, which would flatten them.""",
         "include_root": "str: the directory that `include` paths are resolved against for direct_sources.",
         "transitive_include_roots": "depset[str]: include_root of this library and of all its deps.",
         "generator_options": "dict[str, list[str]]: generator name to the extra options for direct_sources.",
-    },    init = _thrift_info_init,
+    },
+    init = _thrift_info_init,
 )
 
 ThriftToolchainInfo = provider(

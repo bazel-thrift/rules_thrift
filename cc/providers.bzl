@@ -23,7 +23,8 @@ Every field is required. The constructor checks the type of each field, and fail
         "cc_info": "CcInfo",
         "archives": "depset[File]: the static library built for this thrift_library.",
         "generated_sources": "depset[File]: the generated directory of each .thrift file of this thrift_library and of all its deps.",
-    },    init = _cc_thrift_info_init,
+    },
+    init = _cc_thrift_info_init,
 )
 
 CcThriftToolchainInfo = provider(

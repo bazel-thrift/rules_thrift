@@ -31,6 +31,7 @@ _BAD_THRIFT_INFO = {
     "include_root": ("include_root_not_string", None),
     "transitive_include_roots": ("transitive_include_roots_not_depset", ["."]),
     "generator_options": ("generator_options_not_dict", []),
+    "generator_options key": ("generator_options_key_not_string", {1: ["json"]}),
     'generator_options["mstch_cpp2"]': ("generator_options_value_not_list", {"mstch_cpp2": "json"}),
     'generator_options["mstch_cpp2"] element': ("generator_options_option_not_string", {"mstch_cpp2": [1]}),
 }
