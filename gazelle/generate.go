@@ -253,12 +253,19 @@ func emptyRules(f *rule.File, c *config.Config, generated map[string]bool) []*ru
 }
 
 // unmappedKind returns the kind that # gazelle:map_kind maps to kind, or kind itself when no
-// mapping produces it.
+// mapping produces it. When several kinds map to it, it returns "": the rule may belong to
+// another language, so Gazelle leaves it alone.
 func unmappedKind(c *config.Config, kind string) string {
-	for from, mapped := range c.KindMap {
+	from := kind
+	sources := 0
+	for source, mapped := range c.KindMap {
 		if mapped.KindName == kind {
-			return from
+			from = source
+			sources++
 		}
 	}
-	return kind
+	if sources > 1 {
+		return ""
+	}
+	return from
 }
