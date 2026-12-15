@@ -1,3 +1,4 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_thrift//thrift:defs.bzl", "thrift_library")
 
 thrift_library(
@@ -14,4 +15,9 @@ thrift_library(
     strip_include_prefix = "/",
     visibility = ["//visibility:public"],
     deps = [":common_thrift"],
+)
+
+cc_library(
+    name = "common_thrift__cc_thrift",
+    srcs = ["named_like_the_old_compile_name.cc"],
 )
