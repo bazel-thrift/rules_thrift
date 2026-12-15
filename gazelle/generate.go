@@ -98,7 +98,7 @@ func (*thriftLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 			generated[ccLib.Name()] = true
 		}
 	}
-	res.Empty = emptyRules(args.File, generated)
+	res.Empty = emptyRules(args.File, args.Config, generated)
 	return res
 }
 
@@ -236,17 +236,29 @@ func namesHint(value, pkg, hint string) bool {
 	return l.Relative || l.Pkg == pkg
 }
 
-func emptyRules(f *rule.File, generated map[string]bool) []*rule.Rule {
+func emptyRules(f *rule.File, c *config.Config, generated map[string]bool) []*rule.Rule {
 	if f == nil {
 		return nil
 	}
 	var empty []*rule.Rule
 	for _, r := range f.Rules {
-		ours := r.Kind() == thriftLibraryKind || r.Kind() == ccThriftLibraryKind ||
-			(r.Kind() == ccThriftHintKind && strings.HasSuffix(r.Name(), ccHintSuffix))
+		kind := unmappedKind(c, r.Kind())
+		ours := kind == thriftLibraryKind || kind == ccThriftLibraryKind ||
+			(kind == ccThriftHintKind && strings.HasSuffix(r.Name(), ccHintSuffix))
 		if ours && !generated[r.Name()] {
 			empty = append(empty, rule.NewRule(r.Kind(), r.Name()))
 		}
 	}
 	return empty
+}
+
+// unmappedKind returns the kind that # gazelle:map_kind maps to kind, or kind itself when no
+// mapping produces it.
+func unmappedKind(c *config.Config, kind string) string {
+	for from, mapped := range c.KindMap {
+		if mapped.KindName == kind {
+			return from
+		}
+	}
+	return kind
 }
