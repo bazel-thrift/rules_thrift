@@ -42,6 +42,7 @@ gazelle_binary(
     gazelle_binary = ":gazelle_bin",
     test_data = glob(["testdata/%s/**" % case]),
 ) for case in [
+    "ambiguous_include",
     "package_root",
     "per_directory",
     "root_relative",

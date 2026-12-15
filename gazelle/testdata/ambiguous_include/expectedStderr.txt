@@ -1,0 +1,1 @@
+gazelle: //mixer:mix_thrift: include "common.thrift" matches 2 thrift_library targets, [//clash_a:common_thrift //clash_b:common_thrift]; add the dep by hand

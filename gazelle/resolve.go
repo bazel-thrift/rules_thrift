@@ -17,9 +17,15 @@ func (*thriftLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resol
 	if !ok {
 		return nil
 	}
+	imports := map[string]bool{repoPath: true}
 	specs := []resolve.ImportSpec{{Lang: languageName, Imp: repoPath}}
-	for _, root := range getThriftConfig(c).includeRoots {
-		if rel, ok := relativeTo(root, repoPath); ok {
+	roots := getThriftConfig(c).includeRoots
+	if root, ok := r.PrivateAttr(includeRootKey).(string); ok {
+		roots = append([]string{root}, roots...)
+	}
+	for _, root := range roots {
+		if rel, ok := relativeTo(root, repoPath); ok && !imports[rel] {
+			imports[rel] = true
 			specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: rel})
 		}
 	}
@@ -39,7 +45,6 @@ func (*thriftLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 	for _, include := range imports.([]string) {
 		dep, ok := findInclude(c, ix, tc, repoPath, include, from)
 		if !ok {
-			log.Printf("%s: no thrift_library provides include %q", from, include)
 			continue
 		}
 		deps[dep.Rel(from.Repo, from.Pkg).String()] = true
@@ -63,12 +68,23 @@ func findInclude(c *config.Config, ix *resolve.RuleIndex, tc *thriftConfig, repo
 	}
 	candidates = append(candidates, path.Clean(include))
 	for _, candidate := range candidates {
+		var found []label.Label
 		for _, result := range ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: candidate}, languageName) {
 			if !result.IsSelfImport(from) {
-				return result.Label, true
+				found = append(found, result.Label)
 			}
 		}
+		switch len(found) {
+		case 0:
+			continue
+		case 1:
+			return found[0], true
+		default:
+			log.Printf("%s: include %q matches %d thrift_library targets, %v; add the dep by hand", from, include, len(found), found)
+			return label.NoLabel, false
+		}
 	}
+	log.Printf("%s: no thrift_library provides include %q", from, include)
 	return label.NoLabel, false
 }
 

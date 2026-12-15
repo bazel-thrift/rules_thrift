@@ -16,6 +16,7 @@ const (
 	thriftLibraryKind   = "thrift_library"
 	ccThriftLibraryKind = "cc_thrift_library"
 	repoPathKey         = "_thrift_repo_path"
+	includeRootKey      = "_thrift_include_root"
 	cppIncludesKey      = "_thrift_cpp_includes"
 )
 
@@ -42,15 +43,19 @@ func (*thriftLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 		}
 
 		lib := rule.NewRule(thriftLibraryKind, name)
+		var root string
 		if tc.srcsDir != "" {
 			lib.SetAttr("srcs", []string{path.Join(tc.srcsDir, base+".thrift")})
 			lib.SetAttr("strip_include_prefix", tc.srcsDir)
+			root = path.Join(args.Rel, tc.srcsDir)
 		} else {
 			lib.SetAttr("srcs", []string{src.pkgPath})
-			if prefix := stripIncludePrefix(args.Rel, src, tc.includeRoots); prefix != "" {
+			root = includeRootOf(src, tc.includeRoots)
+			if prefix := stripIncludePrefixFor(args.Rel, root); prefix != "" {
 				lib.SetAttr("strip_include_prefix", prefix)
 			}
 		}
+		lib.SetPrivateAttr(includeRootKey, root)
 		if options := tc.generatorOptions(base, info); len(options) > 0 {
 			lib.SetAttr("generator_options", options)
 		}
@@ -127,14 +132,25 @@ func excluded(name string, patterns []string) bool {
 	return false
 }
 
-func stripIncludePrefix(pkg string, src source, includeRoots []string) string {
-	root := path.Dir(src.repoPath)
+// includeRootOf returns the include root of src, relative to the repository root: the first
+// include root directive that contains it, or its own directory.
+func includeRootOf(src source, includeRoots []string) string {
 	for _, candidate := range includeRoots {
 		if candidate == "" || strings.HasPrefix(src.repoPath, candidate+"/") {
-			root = candidate
-			break
+			return candidate
 		}
 	}
+	if root := path.Dir(src.repoPath); root != "." {
+		return root
+	}
+	return ""
+}
+
+func stripIncludePrefix(pkg string, src source, includeRoots []string) string {
+	return stripIncludePrefixFor(pkg, includeRootOf(src, includeRoots))
+}
+
+func stripIncludePrefixFor(pkg, root string) string {
 	switch {
 	case root == "" || root == ".":
 		return ""
