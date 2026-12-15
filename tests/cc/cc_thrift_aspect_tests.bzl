@@ -44,7 +44,7 @@ def _test_default_include_root_impl(env, target):
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
     env.expect.that_collection(out).contains_predicate(matching.str_endswith(
-        "/bin/tests/cc/_cc_thrift/test_default_include_root_subject/default/hdrs/tests/cc/gen-cpp2",
+        "/bin/tests/cc/_cc_thrift/test_default_include_root_subject/default/gen/tests/cc/gen-cpp2",
     ))
 
 def _test_root_package(name):
@@ -57,7 +57,7 @@ def _test_root_package_impl(env, target):
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
     env.expect.that_collection(out).contains_predicate(matching.str_endswith(
-        "/bin/_cc_thrift/root_package_fixture/root_package_fixture/hdrs/gen-cpp2",
+        "/bin/_cc_thrift/root_package_fixture/root_package_fixture/gen/gen-cpp2",
     ))
 
 def _test_repository_root_prefix(name):
@@ -76,7 +76,7 @@ def _test_repository_root_prefix_impl(env, target):
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
     env.expect.that_collection(out).contains_predicate(matching.str_endswith(
-        "/bin/tests/cc/_cc_thrift/test_repository_root_prefix_subject/absolute/hdrs/tests/cc/abs/gen-cpp2",
+        "/bin/tests/cc/_cc_thrift/test_repository_root_prefix_subject/absolute/gen/tests/cc/abs/gen-cpp2",
     ))
 
 def _test_apache_shaped_toolchain(name):
@@ -90,7 +90,7 @@ def _test_apache_shaped_toolchain_impl(env, target):
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
     env.expect.that_collection(out).contains_predicate(matching.str_endswith(
-        "/bin/tests/cc/_cc_thrift/test_apache_shaped_toolchain_subject/default/hdrs/tests/cc/gen-cpp",
+        "/bin/tests/cc/_cc_thrift/test_apache_shaped_toolchain_subject/default/gen/tests/cc/gen-cpp",
     ))
     action.argv().not_contains_predicate(matching.str_matches("*mstch_cpp2*"))
 
@@ -102,6 +102,8 @@ def _test_generation_action_impl(env, target):
     action = env.expect.that_target(target).action_named("ThriftCcGen")
     action.mnemonic().equals("ThriftCcGen")
     action.argv().contains("--strict")
+    action.argv().not_contains_predicate(matching.str_endswith("bash"))
+    action.argv().contains_predicate(matching.str_endswith("fake_compiler.sh"))
     action.argv().contains_predicate(matching.str_endswith("tests/cc/default.thrift"))
     action.inputs().contains_predicate(matching.file_basename_equals("default.thrift"))
 
@@ -115,13 +117,12 @@ def _test_providers_impl(env, target):
         matching.str_matches("tests/cc/libtest_providers_subject__cc_thrift*.a"),
     )
     env.expect.that_collection([f.short_path for f in info.generated_sources.to_list()]).contains_exactly([
-        "tests/cc/_cc_thrift/test_providers_subject/default/srcs",
-        "tests/cc/_cc_thrift/test_providers_subject/default/hdrs",
+        "tests/cc/_cc_thrift/test_providers_subject/default/gen/tests/cc/gen-cpp2",
     ])
     env.expect.that_collection([
         f.short_path
         for f in info.cc_info.compilation_context.headers.to_list()
-    ]).contains("tests/cc/_cc_thrift/test_providers_subject/default/hdrs")
+    ]).contains("tests/cc/_cc_thrift/test_providers_subject/default/gen/tests/cc/gen-cpp2")
     archive = env.expect.that_target(target).action_named("CppArchive")
     archive.inputs().contains_predicate(
         matching.file_path_matches("*/bin/tests/cc/_objs/test_providers_subject__cc_thrift/*"),
@@ -139,8 +140,7 @@ def _test_output_group(name):
 
 def _test_output_group_impl(env, target):
     env.expect.that_target(target).output_group("thrift_generated_sources").contains_exactly([
-        "tests/cc/_cc_thrift/test_output_group_thrift/default/srcs",
-        "tests/cc/_cc_thrift/test_output_group_thrift/default/hdrs",
+        "tests/cc/_cc_thrift/test_output_group_thrift/default/gen/tests/cc/gen-cpp2",
     ])
     env.expect.that_target(target).default_outputs().contains_predicate(
         matching.file_basename_equals("libtest_output_group_thrift__cc_thrift.a"),
@@ -168,7 +168,10 @@ def _test_consumer_isystem_count_impl(env, target):
         for directory in _flag_values(action, "-isystem")
         if "/_cc_thrift/test_consumer_isystem_count_thrift/" in directory
     ]
-    env.expect.that_collection(generated).has_size(5)
+    env.expect.that_collection([directory[directory.index("/bin/"):] for directory in generated]).contains_exactly([
+        "/bin/tests/cc/_cc_thrift/test_consumer_isystem_count_thrift/m%d/gen" % number
+        for number in range(1, 6)
+    ])
 
 def cc_thrift_aspect_test_suite(name):
     """Declares the analysis tests for the C++ aspect and cc_thrift_library.

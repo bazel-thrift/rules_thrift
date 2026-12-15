@@ -15,21 +15,9 @@ CcThriftInfo = provider(
     fields = {
         "cc_info": "CcInfo",
         "archives": "depset[File]: the static library built for this thrift_library.",
-        "generated_sources": "depset[File]: the generated source and header directories of this thrift_library and of all its deps.",
+        "generated_sources": "depset[File]: the generated directory of each .thrift file of this thrift_library and of all its deps.",
     },
 )
-
-_GENERATE = """\
-set -eu
-srcs_dir="$1"
-out_dir="$2"
-shift 2
-mkdir -p "${out_dir}"
-"$@"
-for src in "${out_dir}"/*.cpp; do
-  mv "${src}" "${srcs_dir}/"
-done
-"""
 
 def _output_dir(ctx):
     cc_thrift_type = ctx.attr._cc_thrift_toolchain_type.label
@@ -44,36 +32,32 @@ def _header_prefix(ctx, info, src):
     return paths.relativize(src_dir, info.include_root)
 
 def _generate(ctx, thrift, cc_thrift, info, src):
-    prefix = "%s/%s/%s" % (_output_dir(ctx), ctx.label.name, paths.replace_extension(src.basename, ""))
-    srcs_dir = ctx.actions.declare_directory(prefix + "/srcs")
-    hdrs_dir = ctx.actions.declare_directory(prefix + "/hdrs")
     header_prefix = _header_prefix(ctx, info, src)
-    out_dir = paths.join(hdrs_dir.path, header_prefix, cc_thrift.output_dir)
+    include_relative = paths.join(header_prefix, cc_thrift.output_dir)
+    gen_root = "%s/%s/%s/gen" % (_output_dir(ctx), ctx.label.name, paths.replace_extension(src.basename, ""))
+    out_tree = ctx.actions.declare_directory(paths.join(gen_root, include_relative))
+    include_dir = out_tree.path[:-len(include_relative) - 1] if include_relative else out_tree.path
 
     options = cc_thrift.generator_options + info.generator_options.get(cc_thrift.generator, [])
     if cc_thrift.include_prefix_option:
         options = options + [cc_thrift.include_prefix_option.format(prefix = header_prefix)]
     args = ctx.actions.args()
-    args.add(srcs_dir.path)
-    args.add(out_dir)
-    args.add(thrift.compiler.executable)
     args.add_all(thrift.compiler_flags)
     args.add("--gen", "%s:%s" % (cc_thrift.generator, ",".join(options)) if options else cc_thrift.generator)
     args.add_all(info.transitive_include_roots, before_each = "-I")
-    args.add("-out", out_dir)
+    args.add("-out", out_tree.path)
     args.add(src)
 
-    ctx.actions.run_shell(
-        command = _GENERATE,
+    ctx.actions.run(
+        executable = thrift.compiler,
         arguments = [args],
         inputs = depset(transitive = [info.transitive_sources, thrift.data]),
-        outputs = [srcs_dir, hdrs_dir],
-        tools = [thrift.compiler],
+        outputs = [out_tree],
         env = thrift.env,
         mnemonic = "ThriftCcGen",
         progress_message = "Generating C++ from %{label} " + src.short_path,
     )
-    return srcs_dir, hdrs_dir
+    return struct(tree = out_tree, include_dir = include_dir)
 
 def _cc_thrift_aspect_impl(target, ctx):
     info = target[ThriftInfo]
@@ -95,9 +79,9 @@ def _cc_thrift_aspect_impl(target, ctx):
         actions = ctx.actions,
         feature_configuration = feature_configuration,
         cc_toolchain = cc_toolchain,
-        srcs = [srcs for srcs, _ in generated],
-        public_hdrs = [hdrs for _, hdrs in generated],
-        system_includes = [hdrs.path for _, hdrs in generated],
+        srcs = [output.tree for output in generated],
+        public_hdrs = [output.tree for output in generated],
+        system_includes = [output.include_dir for output in generated],
         user_compile_flags = ctx.fragments.cpp.cxxopts + cc_thrift.copts,
         compilation_contexts = [dep.compilation_context for dep in deps],
     )
@@ -118,7 +102,7 @@ def _cc_thrift_aspect_impl(target, ctx):
         ),
         archives = depset([archive for archive in [library.static_library, library.pic_static_library] if archive]),
         generated_sources = depset(
-            [tree for pair in generated for tree in pair],
+            [output.tree for output in generated],
             transitive = [dep[CcThriftInfo].generated_sources for dep in ctx.rule.attr.deps],
         ),
     )]
