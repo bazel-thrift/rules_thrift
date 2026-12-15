@@ -1,0 +1,1 @@
+gazelle: //schemas:tag_thrift: aspect_hints is not a list of strings; leaving it as it is. Add ":tag_thrift_cc_hint" to it by hand: it carries the C++ libraries of the cpp_include lines of its sources

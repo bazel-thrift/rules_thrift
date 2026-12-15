@@ -44,6 +44,7 @@ gazelle_binary(
 ) for case in [
     "ambiguous_include",
     "cc_hint",
+    "mapped_hints",
     "package_root",
     "per_directory",
     "root_relative",

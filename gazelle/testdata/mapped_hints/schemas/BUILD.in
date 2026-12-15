@@ -1,0 +1,26 @@
+load("//tools:thrift.bzl", "my_thrift_library")
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_hint")
+
+# gazelle:map_kind thrift_library my_thrift_library //tools:thrift.bzl
+# gazelle:thrift_cpp_include common/hash/dense_map.h //common/hash:dense_map
+
+my_thrift_library(
+    name = "ad_thrift",
+    srcs = ["ad.thrift"],
+    aspect_hints = [":handwritten"],
+    strip_include_prefix = ".",
+)
+
+cc_thrift_hint(
+    name = "handwritten",
+    deps = ["//common:handwritten"],
+)
+
+my_thrift_library(
+    name = "tag_thrift",
+    srcs = ["tag.thrift"],
+    aspect_hints = select({
+        "//conditions:default": [":handwritten"],
+    }),
+    strip_include_prefix = ".",
+)
