@@ -17,4 +17,7 @@ bazel_dep(name = "googletest", version = "1.17.0")
 bazel_dep(name = "libaio", version = "0.3.113.bcr.1")
 bazel_dep(name = "rules_cc", version = "0.2.18")
 
-register_toolchains("//:all")
+register_toolchains(
+    "//:fbthrift_toolchain",
+    "//:fbthrift_cc_toolchain",
+)

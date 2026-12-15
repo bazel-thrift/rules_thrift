@@ -1,3 +1,6 @@
+# fbthrift and folly need C++20: without it folly fails on consteval and constinit.
 common --cxxopt=-std=c++20
+# thrift1 is built for the execution platform, and asserts C++20 in compiler.cc.
 common --host_cxxopt=-std=c++20
+# Bazel 9 only: the BCR BUILD file of double-conversion uses cc_library without a load().
 common --incompatible_autoload_externally=+@rules_cc

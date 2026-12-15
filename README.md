@@ -48,6 +48,10 @@ Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/s
   them; they reach the compiler through `Args.add_all`.
 - Code is generated once per `thrift_library`, from its own sources. Two language targets that
   reach the same library share its generated code and objects.
+- The C++ aspect costs one aspect application per `thrift_library` that a C++ target reaches,
+  and nothing for the others: in `e2e/fbthrift`, `bazel build //...` with Bazel 9 reports 7
+  aspect applications for its 17 `thrift_library` targets: the 7 that its C++ targets reach. The
+  others are reached only by manual targets of the failure cases.
 - Generated files are tree artifacts, so the rules never predict file names. Services,
   `types_cpp_splits` shards and compiler versions need no per-target bookkeeping.
 - `generator_options` apply to the library they are set on, not to its deps.
