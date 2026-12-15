@@ -1,0 +1,13 @@
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_library")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "palette_thrift",
+    srcs = ["palette.thrift"],
+    strip_include_prefix = ".",
+)
+
+cc_thrift_library(
+    name = "palette_cc_thrift",
+    deps = [":palette_thrift"],
+)
