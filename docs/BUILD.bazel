@@ -21,4 +21,5 @@ write_source_files(
         "cc.md": ":cc_docgen",
         "thrift.md": ":thrift_docgen",
     },
+    tags = ["stardoc_diff"],
 )

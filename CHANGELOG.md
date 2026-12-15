@@ -4,7 +4,7 @@
 
 ### Breaking
 
-- Requires Bazel 8.0.1 or later (`bazel_compatibility`), `rules_cc` 0.2.17 or later, the first version that loads with Bazel 9, and `bazel_skylib` 1.7.1 or later.
+- Requires Bazel 8.0.0 or later (`bazel_compatibility`), `rules_cc` 0.2.17 or later, the first version that loads with Bazel 9, and `bazel_skylib` 1.7.1 or later.
 - `thrift_library` no longer has `cc_deps`. Put the C++ libraries in a `cc_thrift_hint` named in `aspect_hints`; Gazelle moves them there.
 - `CcThriftInfo` and `CcThriftToolchainInfo` are defined in `cc/providers.bzl`, which changes their identity; load them from `cc/defs.bzl`. `cc/defs.bzl` also exports `default_cc_thrift_aspect`, so another rule can attach it and share the outputs of `cc_thrift_library`.
 - `cc_thrift_aspect` takes a required `name`, and each aspect writes under `_cc_thrift_<name>`, `_cc_thrift_<name>/<target>/<file>/gen/...`; the default aspect uses `cc`. The C++ compile and link name is `_cc_thrift_<name>/<target>` instead of `<target>__cc_thrift`. A `cc_library` named `<target>__cc_thrift` and two variants whose toolchain types share a name no longer collide.
