@@ -52,7 +52,7 @@ def _test_root_package(name):
 
 def _test_root_package_impl(env, target):
     action = env.expect.that_target(target).action_named("ThriftCcGen")
-    action.contains_flag_values([("--gen", "mstch_cpp2:include_prefix=")])
+    action.contains_flag_values([("--gen", "mstch_cpp2:include_prefix=.")])
     env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["."])
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)

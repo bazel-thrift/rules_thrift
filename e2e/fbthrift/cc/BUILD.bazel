@@ -14,3 +14,12 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "root_package_test",
+    srcs = ["root_package_test.cc"],
+    deps = [
+        "//:root_badge_cc_thrift",
+        "@googletest//:gtest_main",
+    ],
+)

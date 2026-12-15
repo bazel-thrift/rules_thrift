@@ -1,5 +1,5 @@
-load("@rules_thrift//cc:defs.bzl", "cc_thrift_toolchain")
-load("@rules_thrift//thrift:defs.bzl", "thrift_toolchain")
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_library", "cc_thrift_toolchain")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library", "thrift_toolchain")
 
 thrift_toolchain(
     name = "fbthrift",
@@ -21,4 +21,21 @@ toolchain(
     name = "fbthrift_cc_toolchain",
     toolchain = ":fbthrift_cc",
     toolchain_type = "@rules_thrift//cc:toolchain_type",
+)
+
+thrift_library(
+    name = "root_label_thrift",
+    srcs = ["root_label.thrift"],
+)
+
+thrift_library(
+    name = "root_badge_thrift",
+    srcs = ["root_badge.thrift"],
+    deps = [":root_label_thrift"],
+)
+
+cc_thrift_library(
+    name = "root_badge_cc_thrift",
+    visibility = ["//cc:__pkg__"],
+    deps = [":root_badge_thrift"],
 )
