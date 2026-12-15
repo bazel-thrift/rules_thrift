@@ -20,7 +20,7 @@ CcThriftInfo, _new_cc_thrift_info = provider(
 
 Every field is required. The constructor checks the type of each field, and fails naming it.""",
     fields = {
-        "cc_info": "CcInfo",
+        "cc_info": "CcInfo: the headers and archive of this thrift_library, with those of its deps, the runtime and the hints.",
         "archives": "depset[File]: the static library built for this thrift_library.",
         "generated_sources": "depset[File]: the generated directory of each .thrift file of this thrift_library and of all its deps.",
     },
@@ -36,7 +36,7 @@ CcThriftToolchainInfo = provider(
         "output_dir": "str: the directory, under the package, that headers are included from.",
         "runtime": "CcInfo: what the generated code links against.",
         "copts": "list[str]: compile flags for the generated sources.",
-        "include_path_validator": "FilesToRunProvider: the exec tool that checks that no include path names two .thrift files.",
+        "include_path_validator": "FilesToRunProvider: the exec tool that checks that no include path names two .thrift files and that no two libraries generate the same header paths.",
     },
 )
 

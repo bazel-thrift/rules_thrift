@@ -48,7 +48,7 @@ cc_thrift_toolchain = rule(
             default = "//cc/private:validate_include_paths",
             executable = True,
             cfg = "exec",
-            doc = "Checks that no include path names two .thrift files. The default builds from source with the C++ toolchain of the execution platform; set a prebuilt one where there is none. It runs as <tool> <output> <param file>, see the README.",
+            doc = "Checks that no include path names two .thrift files and that no two libraries generate the same header paths. The default builds from source with the C++ toolchain of the execution platform; set a prebuilt one where there is none. It runs as <tool> <output> <param file>, see the README.",
         ),
     },
 )

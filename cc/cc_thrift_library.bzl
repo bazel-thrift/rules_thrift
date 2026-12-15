@@ -196,6 +196,7 @@ def _cc_thrift_aspect_impl(target, ctx):
 def _cc_thrift_aspect(name, thrift_toolchain_type, cc_thrift_toolchain_type):
     return aspect(
         implementation = _cc_thrift_aspect_impl,
+        doc = "Generates and compiles C++ for each thrift_library reachable through deps, and returns CcThriftInfo for it. A rule that attaches it to an attribute gets the same actions and outputs as cc_thrift_library on the same libraries.",
         attr_aspects = ["deps"],
         attrs = {
             "_aspect_name": attr.string(default = name),

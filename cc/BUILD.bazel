@@ -1,4 +1,29 @@
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+
+exports_files(
+    ["defs.bzl"],
+    visibility = ["//docs:__pkg__"],
+)
+
 toolchain_type(
     name = "toolchain_type",
     visibility = ["//visibility:public"],
+)
+
+bzl_library(
+    name = "defs",
+    srcs = [
+        "cc_thrift_hint.bzl",
+        "cc_thrift_library.bzl",
+        "cc_thrift_toolchain.bzl",
+        "defs.bzl",
+        "providers.bzl",
+    ],
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//thrift:defs",
+        "@bazel_skylib//lib:paths",
+        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc/common",
+    ],
 )

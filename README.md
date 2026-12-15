@@ -27,6 +27,18 @@ cc_thrift_library(
 
 Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/shapes_types.h"`.
 
+## API
+
+| File | Symbols | Reference |
+|---|---|---|
+| `@rules_thrift//thrift:defs.bzl` | `thrift_library`, `thrift_toolchain`, `ThriftInfo`, `ThriftToolchainInfo` | [docs/thrift.md](docs/thrift.md) |
+| `@rules_thrift//cc:defs.bzl` | `cc_thrift_library`, `cc_thrift_hint`, `cc_thrift_toolchain`, `cc_thrift_aspect`, `cc_thrift_library_rule`, `default_cc_thrift_aspect`, `CcThriftInfo`, `CcThriftHintInfo`, `CcThriftToolchainInfo` | [docs/cc.md](docs/cc.md) |
+
+The references are generated from the docstrings with Stardoc: `bazel run //docs:update`
+rewrites them, and `bazel test //docs:all` fails when they are out of date.
+
+Gazelle can write these targets from `.thrift` files: see [gazelle/README.md](gazelle/README.md).
+
 ## Contracts
 
 - `thrift_library` owns `.thrift` files. Its `deps` are the libraries its files `include`. The
@@ -48,9 +60,10 @@ Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/s
   them; they reach the compiler through `Args.add_all`.
 - Code is generated once per `thrift_library`, from its own sources. Two language targets that
   reach the same library share its generated code and objects.
-- The C++ aspect costs one aspect application, with its generation, compile and archive actions,
-  per `thrift_library` reachable through `deps` from a target that attaches it, such as a
-  `cc_thrift_library`; a `thrift_library` that no such target reaches costs nothing. To list the
+- The C++ aspect costs one aspect application, with its generation, compile and archive actions
+  and one validation action, per `thrift_library` reachable through `deps` from a target that
+  attaches it, such as a `cc_thrift_library`; a `thrift_library` that no such target reaches
+  costs nothing. Of the validation actions, only those of the direct deps of a built target run. To list the
   ones that the `cc_thrift_library` targets of a tree reach, manual targets included:
   `bazel query "kind('^thrift_library ', deps(kind('^cc_thrift_library ', //...)))"`.
 - Generated files are tree artifacts, so the rules never predict file names. Services,

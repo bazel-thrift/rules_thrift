@@ -1,0 +1,24 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@stardoc//stardoc:stardoc.bzl", "stardoc")
+
+stardoc(
+    name = "thrift_docgen",
+    out = "thrift_docgen.md",
+    input = "//thrift:defs.bzl",
+    deps = ["//thrift:defs"],
+)
+
+stardoc(
+    name = "cc_docgen",
+    out = "cc_docgen.md",
+    input = "//cc:defs.bzl",
+    deps = ["//cc:defs"],
+)
+
+write_source_files(
+    name = "update",
+    files = {
+        "cc.md": ":cc_docgen",
+        "thrift.md": ":thrift_docgen",
+    },
+)
