@@ -4,6 +4,7 @@
 
 ### Breaking
 
+- `CcThriftInfo` and `CcThriftToolchainInfo` are defined in `cc/providers.bzl`, which changes their identity; load them from `cc/defs.bzl`. `cc/defs.bzl` also exports `default_cc_thrift_aspect`, so another rule can attach it and share the outputs of `cc_thrift_library`.
 - `cc_thrift_aspect` takes a required `name`, and each aspect writes under `_cc_thrift_<name>`, `_cc_thrift_<name>/<target>/<file>/gen/...`; the default aspect uses `cc`. The C++ compile and link name is `_cc_thrift_<name>/<target>` instead of `<target>__cc_thrift`. A `cc_library` named `<target>__cc_thrift` and two variants whose toolchain types share a name no longer collide.
 - `thrift_library` defaults `strip_include_prefix` to `/`, the repository root: `include` statements of libraries that used the default now start with the package path. Use `strip_include_prefix = "."` to keep the package as the include root. Gazelle writes `"."` where it used to leave the attribute out.
 - `cc_thrift_library` generates each `.thrift` file into one directory, `_cc_thrift/<target>/<file>/gen/<prefix>/<output_dir>`, by running the compiler directly instead of a bash script. The `srcs` and `hdrs` directories are gone, and `CcThriftInfo.generated_sources` holds one directory per file.

@@ -1,0 +1,22 @@
+"""Providers of the C++ rules: the generated library and the C++ thrift toolchain."""
+
+CcThriftInfo = provider(
+    doc = "The C++ library generated for one thrift_library, linked with the ones for its deps.",
+    fields = {
+        "cc_info": "CcInfo",
+        "archives": "depset[File]: the static library built for this thrift_library.",
+        "generated_sources": "depset[File]: the generated directory of each .thrift file of this thrift_library and of all its deps.",
+    },
+)
+
+CcThriftToolchainInfo = provider(
+    doc = "How to generate and compile C++ from thrift.",
+    fields = {
+        "generator": "str: the compiler's --gen name, for example mstch_cpp2.",
+        "generator_options": "list[str]: options for every library, before its own generator_options.",
+        "include_prefix_option": "str: the generator option that makes generated code include headers as <prefix>/<output_dir>/<file>, with {prefix} replaced. Empty when the generator needs none.",
+        "output_dir": "str: the directory, under the package, that headers are included from.",
+        "runtime": "CcInfo: what the generated code links against.",
+        "copts": "list[str]: compile flags for the generated sources.",
+    },
+)

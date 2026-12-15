@@ -5,20 +5,12 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolcha
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//thrift:providers.bzl", "ThriftInfo")
+load(":providers.bzl", "CcThriftInfo")
 
 _THRIFT_TOOLCHAIN = Label("//thrift:toolchain_type")
 _CC_THRIFT_TOOLCHAIN = Label("//cc:toolchain_type")
 _DEFAULT_ASPECT_NAME = "cc"
 _ASPECT_NAME_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789_"
-
-CcThriftInfo = provider(
-    doc = "The C++ library generated for one thrift_library, linked with the ones for its deps.",
-    fields = {
-        "cc_info": "CcInfo",
-        "archives": "depset[File]: the static library built for this thrift_library.",
-        "generated_sources": "depset[File]: the generated directory of each .thrift file of this thrift_library and of all its deps.",
-    },
-)
 
 _GeneratedHeadersInfo = provider(
     doc = "The C++ header paths generated in the closure of a thrift_library, to find two libraries that generate the same ones.",

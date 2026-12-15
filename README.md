@@ -49,6 +49,12 @@ Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/s
 - `generator_options` apply to the library they are set on, not to its deps.
 - `cc_deps` names the C++ libraries that `cpp_include` statements need.
 
+## Using the generated code from another rule
+
+`cc/defs.bzl` exports `default_cc_thrift_aspect`. A rule that attaches it to an attribute gets
+`CcThriftInfo` on each `thrift_library` there, with the same actions and outputs as
+`cc_thrift_library`, so both can be built together.
+
 ## Variants
 
 `cc_thrift_aspect(name = ..., thrift_toolchain_type = ..., cc_thrift_toolchain_type = ...)`

@@ -4,8 +4,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:util.bzl", "util")
-load("//cc:cc_thrift_library.bzl", "default_cc_thrift_aspect")
-load("//cc:defs.bzl", "CcThriftInfo", "cc_thrift_library")
+load("//cc:defs.bzl", "CcThriftInfo", "cc_thrift_library", "default_cc_thrift_aspect")
 load("//thrift:defs.bzl", "thrift_library")
 
 _FAKE_TOOLCHAINS = [
@@ -261,6 +260,51 @@ def _test_same_basename_impl(env, target):
     for tree in trees:
         env.expect.that_target(target).action_generating(tree).mnemonic().equals("ThriftCcGen")
 
+_SharedOutputsInfo = provider(
+    doc = "What a rule outside rules_thrift sees through default_cc_thrift_aspect, next to a cc_thrift_library.",
+    fields = {
+        "aspect_archives": "list[str]: archive paths from CcThriftInfo of the deps.",
+        "aspect_sources": "list[str]: generated directory paths from CcThriftInfo of the deps.",
+        "library_archives": "list[str]: archive paths in DefaultInfo of the cc_thrift_library.",
+        "library_sources": "list[str]: paths in its thrift_generated_sources output group.",
+    },
+)
+
+def _foreign_rule_impl(ctx):
+    library = ctx.attr.library
+    return [_SharedOutputsInfo(
+        aspect_archives = [f.path for dep in ctx.attr.deps for f in dep[CcThriftInfo].archives.to_list()],
+        aspect_sources = [f.path for dep in ctx.attr.deps for f in dep[CcThriftInfo].generated_sources.to_list()],
+        library_archives = [f.path for f in library[DefaultInfo].files.to_list()],
+        library_sources = [f.path for f in library[OutputGroupInfo].thrift_generated_sources.to_list()],
+    )]
+
+_foreign_rule = rule(
+    implementation = _foreign_rule_impl,
+    attrs = {
+        "deps": attr.label_list(aspects = [default_cc_thrift_aspect]),
+        "library": attr.label(),
+    },
+)
+
+def _test_foreign_rule_shares_outputs(name):
+    util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
+    util.helper_target(cc_thrift_library, name = name + "_cc", deps = [name + "_thrift"])
+    util.helper_target(_foreign_rule, name = name + "_subject", deps = [name + "_thrift"], library = name + "_cc")
+    analysis_test(
+        name = name,
+        impl = _test_foreign_rule_shares_outputs_impl,
+        target = name + "_subject",
+        config_settings = {"//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS},
+    )
+
+def _test_foreign_rule_shares_outputs_impl(env, target):
+    info = target[_SharedOutputsInfo]
+    env.expect.that_collection(info.aspect_archives).has_size(1)
+    env.expect.that_collection(info.aspect_archives).contains_exactly(info.library_archives)
+    env.expect.that_collection(info.aspect_sources).has_size(1)
+    env.expect.that_collection(info.aspect_sources).contains_exactly(info.library_sources)
+
 def cc_thrift_aspect_test_suite(name):
     """Declares the analysis tests for the C++ aspect and cc_thrift_library.
 
@@ -283,5 +327,6 @@ def cc_thrift_aspect_test_suite(name):
             _test_header_clash_through_thrift_deps,
             _test_header_clash_across_closures,
             _test_same_basename,
+            _test_foreign_rule_shares_outputs,
         ],
     )

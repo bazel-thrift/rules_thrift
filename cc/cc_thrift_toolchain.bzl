@@ -2,18 +2,7 @@
 
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-
-CcThriftToolchainInfo = provider(
-    doc = "How to generate and compile C++ from thrift.",
-    fields = {
-        "generator": "str: the compiler's --gen name, for example mstch_cpp2.",
-        "generator_options": "list[str]: options for every library, before its own generator_options.",
-        "include_prefix_option": "str: the generator option that makes generated code include headers as <prefix>/<output_dir>/<file>, with {prefix} replaced. Empty when the generator needs none.",
-        "output_dir": "str: the directory, under the package, that headers are included from.",
-        "runtime": "CcInfo: what the generated code links against.",
-        "copts": "list[str]: compile flags for the generated sources.",
-    },
-)
+load(":providers.bzl", "CcThriftToolchainInfo")
 
 def _cc_thrift_toolchain_impl(ctx):
     return [platform_common.ToolchainInfo(
