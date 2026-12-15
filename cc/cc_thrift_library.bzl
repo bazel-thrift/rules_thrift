@@ -105,7 +105,6 @@ def _cc_thrift_aspect_impl(target, ctx):
     generated = [_generate(ctx, thrift, cc_thrift, info, src) for src in info.direct_sources]
     deps = (
         [dep[CcThriftInfo].cc_info for dep in thrift_deps] +
-        [dep[CcInfo] for dep in getattr(ctx.rule.attr, "cc_deps", [])] +
         _hint_cc_infos(ctx) +
         [cc_thrift.runtime]
     )

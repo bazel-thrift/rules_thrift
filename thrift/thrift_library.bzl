@@ -1,7 +1,6 @@
 """thrift_library: the .thrift files of a library and the libraries they include."""
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
-load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load(":providers.bzl", "ThriftInfo")
 
 def _include_root(ctx):
@@ -55,10 +54,6 @@ code once for each thrift_library in the graph, from its own srcs.
         "deps": attr.label_list(
             providers = [ThriftInfo],
             doc = "The thrift_library targets that srcs include.",
-        ),
-        "cc_deps": attr.label_list(
-            providers = [CcInfo],
-            doc = "The C++ libraries that the cpp_include statements in srcs name.",
         ),
         "strip_include_prefix": attr.string(
             default = "/",

@@ -49,8 +49,8 @@ Anything that depends on `:shapes_cc_thrift` can `#include "<package>/gen-cpp2/s
 - `generator_options` apply to the library they are set on, not to its deps.
 - The C++ libraries that `cpp_include` statements need go in a `cc_thrift_hint`, put in
   `aspect_hints` of the thrift target. The aspect reads only hints that return
-  `CcThriftHintInfo` and ignores any other target there. `cc_deps` still works, and its
-  libraries add to the ones of the hints.
+  `CcThriftHintInfo` and ignores any other target there; the libraries of several hints add
+  up.
 - Only the symbols that `thrift/defs.bzl` and `cc/defs.bzl` export are API. Anything else that
   can be loaded from the other files is private and may change.
 

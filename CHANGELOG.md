@@ -4,6 +4,7 @@
 
 ### Breaking
 
+- `thrift_library` no longer has `cc_deps`. Put the C++ libraries in a `cc_thrift_hint` named in `aspect_hints`; Gazelle moves them there.
 - `CcThriftInfo` and `CcThriftToolchainInfo` are defined in `cc/providers.bzl`, which changes their identity; load them from `cc/defs.bzl`. `cc/defs.bzl` also exports `default_cc_thrift_aspect`, so another rule can attach it and share the outputs of `cc_thrift_library`.
 - `cc_thrift_aspect` takes a required `name`, and each aspect writes under `_cc_thrift_<name>`, `_cc_thrift_<name>/<target>/<file>/gen/...`; the default aspect uses `cc`. The C++ compile and link name is `_cc_thrift_<name>/<target>` instead of `<target>__cc_thrift`. A `cc_library` named `<target>__cc_thrift` and two variants whose toolchain types share a name no longer collide.
 - `thrift_library` defaults `strip_include_prefix` to `/`, the repository root: `include` statements of libraries that used the default now start with the package path. Use `strip_include_prefix = "."` to keep the package as the include root. Gazelle writes `"."` where it used to leave the attribute out.
@@ -13,7 +14,7 @@
 ### Added
 
 - Gazelle writes the C++ libraries of `thrift_cpp_include` into a `<library>_cc_hint` `cc_thrift_hint` named in `aspect_hints`, instead of `cc_deps`, and moves existing `cc_deps` there. It adds or removes only its own `<library>_cc_hint` in `aspect_hints`, keeps the other entries, and leaves a value that is not a list, such as a `select`, as it is. A `cc_thrift_hint` named `*_cc_hint` that Gazelle no longer needs is removed.
-- `cc_thrift_hint` and `CcThriftHintInfo`: the C++ libraries for generated code go in `aspect_hints` of the thrift target. `cc_deps` keeps working, and both add up.
+- `cc_thrift_hint` and `CcThriftHintInfo`: the C++ libraries for generated code go in `aspect_hints` of the thrift target. The libraries of several hints add up.
 - The C++ aspect works on any rule that provides `ThriftInfo` and names its thrift dependencies in a list attribute called `deps`; other targets in `deps` are skipped, and a wrong contract fails naming the target.
 - `ThriftInfo` and `CcThriftInfo` check the type of every field when they are built, and fail naming the field. Every field is required.
 

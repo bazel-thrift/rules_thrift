@@ -123,22 +123,22 @@ def _test_unadvertised_dep_impl(env, target):
     )
 
 def _test_hints(name):
-    util.helper_target(cc_library, name = name + "_from_cc_deps", defines = ["FROM_CC_DEPS"])
-    util.helper_target(cc_library, name = name + "_from_hint", defines = ["FROM_HINT"])
+    util.helper_target(cc_library, name = name + "_from_first", defines = ["FROM_FIRST_HINT"])
+    util.helper_target(cc_library, name = name + "_from_second", defines = ["FROM_SECOND_HINT"])
     util.helper_target(cc_library, name = name + "_unrelated", defines = ["UNRELATED_HINT"])
-    util.helper_target(cc_thrift_hint, name = name + "_hint", deps = [name + "_from_hint"])
+    util.helper_target(cc_thrift_hint, name = name + "_first", deps = [name + "_from_first"])
+    util.helper_target(cc_thrift_hint, name = name + "_second", deps = [name + "_from_second"])
     util.helper_target(
         thrift_library,
         name = name + "_subject",
         srcs = ["default.thrift"],
-        cc_deps = [name + "_from_cc_deps"],
-        aspect_hints = [name + "_hint", name + "_unrelated"],
+        aspect_hints = [name + "_first", name + "_unrelated", name + "_second"],
     )
     _aspect_test(name, _test_hints_impl, name + "_subject")
 
 def _test_hints_impl(env, target):
     defines = target[CcThriftInfo].cc_info.compilation_context.defines.to_list()
-    env.expect.that_collection(defines).contains_at_least(["FROM_CC_DEPS", "FROM_HINT"])
+    env.expect.that_collection(defines).contains_at_least(["FROM_FIRST_HINT", "FROM_SECOND_HINT"])
     env.expect.that_collection(defines).not_contains("UNRELATED_HINT")
 
 def _test_hint_through_library(name):
