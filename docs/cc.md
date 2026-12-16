@@ -124,7 +124,7 @@ Every field is required. The constructor checks the type of each field, and fail
 | Name  | Description |
 | :------------- | :------------- |
 | <a id="CcThriftInfo-cc_info"></a>cc_info | CcInfo: the headers and archive of this thrift_library, with those of its deps, the runtime and the hints. |
-| <a id="CcThriftInfo-archives"></a>archives | depset[File]: the static library built for this thrift_library. |
+| <a id="CcThriftInfo-archives"></a>archives | depset[File]: the static library built for this thrift_library: the non-PIC one, or the PIC one when the toolchain builds no other. Linking reads both from cc_info. |
 | <a id="CcThriftInfo-generated_sources"></a>generated_sources | depset[File]: the generated directory of each .thrift file of this thrift_library and of all its deps. |
 
 

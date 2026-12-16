@@ -26,4 +26,5 @@
 
 ### Fixed
 
+- `cc_thrift_library` and `CcThriftInfo.archives` give one archive per `thrift_library`, the non-PIC one when the toolchain builds both, instead of both. Building a `cc_thrift_library` directly no longer compiles each generated source twice, once with PIC and once without; binaries still link the one they need from `CcInfo`.
 - `cc_thrift_library` builds `thrift_library` targets of the root package: their generated code now includes the headers of other root-package libraries as `./gen-cpp2/<file>.h` instead of `<file>.h`.
