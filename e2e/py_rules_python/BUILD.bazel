@@ -1,0 +1,113 @@
+load("@py_common//:runtime_files.bzl", "thrift_runtime_files")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_thrift_python//:defs.bzl", "py_thrift_library")
+load(
+    ":bindings.bzl",
+    "inline_synth_py_thrift_library",
+    "layer1_py_thrift_library",
+    "synth_py_thrift_library",
+)
+load(":pyi_provider_test.bzl", "pyi_provider_test_suite")
+
+thrift_runtime_files(
+    name = "apache_thrift_runtime_files",
+    srcs = ["@py_common//:py_runtime_srcs"],
+)
+
+py_library(
+    name = "apache_thrift_runtime",
+    srcs = [":apache_thrift_runtime_files"],
+    imports = ["apache_thrift_runtime_files"],
+    visibility = ["//visibility:public"],
+)
+
+py_thrift_library(
+    name = "alpha_py",
+    deps = ["@py_common//schemas/alpha"],
+)
+
+layer1_py_thrift_library(
+    name = "beta_py",
+    deps = ["@py_common//schemas/beta"],
+)
+
+py_test(
+    name = "diamond_test",
+    srcs = ["@py_common//tests:test_thrift_e2e.py"],
+    legacy_create_init = False,
+    main = "@py_common//tests:test_thrift_e2e.py",
+    deps = [
+        ":alpha_py",
+        ":beta_py",
+    ],
+)
+
+py_test(
+    name = "diamond_test_legacy_init",
+    srcs = ["@py_common//tests:test_thrift_e2e.py"],
+    legacy_create_init = True,
+    main = "@py_common//tests:test_thrift_e2e.py",
+    deps = [
+        ":alpha_py",
+        ":beta_py",
+    ],
+)
+
+py_thrift_library(
+    name = "dup_a_py",
+    deps = ["@py_common//schemas/collision_a:dup"],
+)
+
+py_thrift_library(
+    name = "dup_b_py",
+    deps = ["@py_common//schemas/collision_b:dup"],
+)
+
+py_test(
+    name = "cross_tree_collision_test",
+    srcs = ["@py_common//tests:test_cross_tree_collision.py"],
+    legacy_create_init = False,
+    main = "@py_common//tests:test_cross_tree_collision.py",
+    deps = [
+        ":dup_a_py",
+        ":dup_b_py",
+    ],
+)
+
+py_thrift_library(
+    name = "intra_tree_collision",
+    tags = ["manual"],
+    deps = [
+        "@py_common//schemas/collision_a:dup",
+        "@py_common//schemas/collision_b:dup",
+    ],
+)
+
+synth_py_thrift_library(
+    name = "stub_demo_py",
+    deps = ["@py_common//schemas/stubs:greeting"],
+)
+
+py_test(
+    name = "stub_runtime_isolation_test",
+    srcs = ["@py_common//tests:test_stub_runtime_isolation.py"],
+    legacy_create_init = False,
+    main = "@py_common//tests:test_stub_runtime_isolation.py",
+    deps = [":stub_demo_py"],
+)
+
+inline_synth_py_thrift_library(
+    name = "inline_stub_demo_py",
+    deps = ["@py_common//schemas/stubs:greeting"],
+)
+
+py_test(
+    name = "inline_custom_test",
+    srcs = ["@py_common//tests:test_inline_custom.py"],
+    legacy_create_init = False,
+    main = "@py_common//tests:test_inline_custom.py",
+    deps = [":inline_stub_demo_py"],
+)
+
+pyi_provider_test_suite(name = "pyi_provider_tests")

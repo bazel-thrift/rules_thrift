@@ -1,0 +1,23 @@
+module(
+    name = "py_common",
+    version = "0.0.0",
+)
+
+bazel_dep(name = "rules_cc", version = "0.2.17")
+bazel_dep(name = "rules_shell", version = "0.6.1")
+bazel_dep(name = "rules_thrift", version = "0.0.0")
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "apache_thrift",
+    build_file = "//:apache_thrift.BUILD.bazel",
+    patch_cmds = [
+        "mkdir -p py_runtime && cp -R lib/py/src py_runtime/thrift && rm -rf py_runtime/thrift/ext",
+    ],
+    sha256 = "794a0e455787960d9f27ab92c38e34da27e8deeda7a5db0e59dc64a00df8a1e5",
+    strip_prefix = "thrift-0.22.0",
+    urls = [
+        "https://archive.apache.org/dist/thrift/0.22.0/thrift-0.22.0.tar.gz",
+    ],
+)

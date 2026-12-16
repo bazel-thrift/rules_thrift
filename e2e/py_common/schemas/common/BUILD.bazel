@@ -1,0 +1,8 @@
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "common",
+    srcs = ["common.thrift"],
+    strip_include_prefix = "/schemas",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,38 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "thrift",
+    srcs = [
+        "compiler/cpp/src/thrift/audit/t_audit.cpp",
+        "compiler/cpp/src/thrift/common.cc",
+        "compiler/cpp/src/thrift/generate/t_generator.cc",
+        "compiler/cpp/src/thrift/generate/t_py_generator.cc",
+        "compiler/cpp/src/thrift/generate/validator_parser.cc",
+        "compiler/cpp/src/thrift/main.cc",
+        "compiler/cpp/src/thrift/parse/parse.cc",
+        "compiler/cpp/src/thrift/parse/t_typedef.cc",
+        "compiler/cpp/src/thrift/thriftl.cc",
+        "compiler/cpp/src/thrift/thrifty.cc",
+    ] + glob([
+        "compiler/cpp/src/thrift/**/*.h",
+        "compiler/cpp/src/thrift/**/*.hh",
+    ]),
+    copts = [
+        "-std=c++11",
+        "-Wno-deprecated-declarations",
+        "-Wno-unused-function",
+        "-Wno-unused-variable",
+    ],
+    includes = ["compiler/cpp/src"],
+    local_defines = [
+        "HAVE_CONFIG_H=0",
+        'THRIFT_VERSION=\\"0.22.0\\"',
+    ],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "py_runtime_srcs",
+    srcs = glob(["py_runtime/thrift/**/*.py"]),
+    visibility = ["//visibility:public"],
+)
