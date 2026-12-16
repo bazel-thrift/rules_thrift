@@ -28,7 +28,8 @@ public final class ShapesTest {
 
   public static void main(String[] args) throws Exception {
     Color red = new Color().setRgb(0xff0000);
-    Stroke stroke = new Stroke().setColor(red).setWidth(new Length().setValue(0.5).setUnit(Unit.IN));
+    Stroke stroke =
+        new Stroke().setColor(red).setWidth(new Length().setValue(0.5).setUnit(Unit.IN)).setId(42L);
     Drawing drawing =
         new Drawing()
             .setCircles(

@@ -1,3 +1,4 @@
+include "ids.thrift"
 include "length.thrift"
 
 namespace java e2e.common
@@ -9,4 +10,5 @@ struct Color {
 struct Stroke {
   1: Color color,
   2: length.Length width,
+  3: ids.Id id,
 }

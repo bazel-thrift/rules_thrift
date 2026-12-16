@@ -3,7 +3,10 @@ load("@rules_thrift//thrift:defs.bzl", "thrift_library")
 thrift_library(
     name = "common_thrift",
     srcs = ["common.thrift"],
-    deps = ["//units:units_thrift"],
+    deps = [
+        "//units:ids_thrift",
+        "//units:units_thrift",
+    ],
 )
 
 thrift_library(

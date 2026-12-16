@@ -6,3 +6,10 @@ thrift_library(
     strip_include_prefix = "defs",
     visibility = ["//visibility:public"],
 )
+
+thrift_library(
+    name = "ids_thrift",
+    srcs = ["defs/ids.thrift"],
+    strip_include_prefix = "defs",
+    visibility = ["//visibility:public"],
+)
