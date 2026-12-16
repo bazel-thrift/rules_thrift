@@ -51,11 +51,18 @@ def aspect_name_error(name):
         return "java_thrift_aspect name %r is reserved for default_java_thrift_aspect" % name
     return ""
 
+def _source_stem(ctx, src):
+    package_dir = "/".join([part for part in ["..", ctx.label.workspace_name, ctx.label.package] if part]) if ctx.label.workspace_name else ctx.label.package
+    path = src.short_path
+    if package_dir and path.startswith(package_dir + "/"):
+        path = path[len(package_dir) + 1:]
+    return paths.replace_extension(path.replace("../", "_external/"), "")
+
 def _output_dir(ctx):
     return "_java_thrift_" + ctx.attr._aspect_name
 
 def _generate(ctx, thrift, java_thrift, info, src):
-    out_tree = ctx.actions.declare_directory("%s/%s/%s/gen" % (_output_dir(ctx), ctx.label.name, paths.replace_extension(src.basename, "")))
+    out_tree = ctx.actions.declare_directory("%s/%s/%s/gen" % (_output_dir(ctx), ctx.label.name, _source_stem(ctx, src)))
     options = java_thrift.generator_options + info.generator_options.get(java_thrift.generator, [])
     args = ctx.actions.args()
     args.add_all(thrift.compiler_flags)
