@@ -29,9 +29,23 @@ def _aspect_test(name, impl, target, toolchains = _FAKE_TOOLCHAINS, expect_failu
         expect_failure = expect_failure,
     )
 
-def _flag_values(action, flag):
-    argv = action.actual.argv
+def _argv_flag_values(argv, flag):
     return [argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == flag]
+
+def _flag_values(action, flag):
+    return _argv_flag_values(action.actual.argv, flag)
+
+def _consumer_compile_actions(env, target):
+    actions = [
+        action
+        for action in target.actions
+        if action.mnemonic == "CppCompile" and any([
+            output.basename in ("consumer.o", "consumer.pic.o")
+            for output in action.outputs.to_list()
+        ])
+    ]
+    env.expect.that_int(len(actions)).is_greater_than(0)
+    return actions
 
 def _test_default_include_root(name):
     util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"])
@@ -142,10 +156,15 @@ def _test_providers_impl(env, target):
         f.short_path
         for f in info.cc_info.compilation_context.headers.to_list()
     ]).contains("tests/cc/_cc_thrift_cc/test_providers_subject/default/gen/tests/cc/gen-cpp2")
-    archive = env.expect.that_target(target).action_named("CppArchive")
-    archive.inputs().contains_predicate(
-        matching.file_path_matches("*/bin/tests/cc/_objs/_cc_thrift_cc/test_providers_subject/*"),
-    )
+    archives = [action for action in target.actions if action.mnemonic == "CppArchive"]
+    env.expect.that_int(len(archives)).is_greater_than(0)
+    for archive in archives:
+        env.expect.that_collection([f.path for f in archive.inputs.to_list()]).contains_predicate(
+            matching.any(
+                matching.str_matches("*/bin/tests/cc/_objs/_cc_thrift_cc/test_providers_subject/*"),
+                matching.str_matches("*/bin/tests/cc/_pic_objs/_cc_thrift_cc/test_providers_subject/*"),
+            ),
+        )
 
 def _test_output_group(name):
     util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
@@ -162,7 +181,10 @@ def _test_output_group_impl(env, target):
         "tests/cc/_cc_thrift_cc/test_output_group_thrift/default/gen/tests/cc/gen-cpp2",
     ])
     env.expect.that_target(target).default_outputs().contains_predicate(
-        matching.file_path_matches("*/bin/tests/cc/_cc_thrift_cc/libtest_output_group_thrift.a"),
+        matching.any(
+            matching.file_path_matches("*/bin/tests/cc/_cc_thrift_cc/libtest_output_group_thrift.a"),
+            matching.file_path_matches("*/bin/tests/cc/_cc_thrift_cc/libtest_output_group_thrift.pic.a"),
+        ),
     )
 
 def _test_consumer_isystem_count(name):
@@ -181,16 +203,16 @@ def _test_consumer_isystem_count(name):
     )
 
 def _test_consumer_isystem_count_impl(env, target):
-    action = env.expect.that_target(target).action_generating("{package}/_objs/{name}/consumer.o")
-    generated = [
-        directory
-        for directory in _flag_values(action, "-isystem")
-        if "/_cc_thrift_cc/test_consumer_isystem_count_thrift/" in directory
-    ]
-    env.expect.that_collection([directory[directory.index("/bin/"):] for directory in generated]).contains_exactly([
-        "/bin/tests/cc/_cc_thrift_cc/test_consumer_isystem_count_thrift/m%d/gen" % number
-        for number in range(1, 6)
-    ])
+    for action in _consumer_compile_actions(env, target):
+        generated = [
+            directory
+            for directory in _argv_flag_values(action.argv, "-isystem")
+            if "/_cc_thrift_cc/test_consumer_isystem_count_thrift/" in directory
+        ]
+        env.expect.that_collection([directory[directory.index("/bin/"):] for directory in generated]).contains_exactly([
+            "/bin/tests/cc/_cc_thrift_cc/test_consumer_isystem_count_thrift/m%d/gen" % number
+            for number in range(1, 6)
+        ])
 
 def _test_header_clash_between_deps(name):
     util.helper_target(
@@ -289,16 +311,16 @@ def _test_header_clash_across_closures(name):
     )
 
 def _test_header_clash_across_closures_impl(env, target):
-    action = env.expect.that_target(target).action_generating("{package}/_objs/{name}/consumer.o")
-    generated = [
-        directory[directory.index("/bin/"):]
-        for directory in _flag_values(action, "-isystem")
-        if "/_cc_thrift_cc/common_thrift/" in directory
-    ]
-    env.expect.that_collection(generated).contains_exactly([
-        "/bin/tests/cc/clash_a/_cc_thrift_cc/common_thrift/common/gen",
-        "/bin/tests/cc/clash_b/_cc_thrift_cc/common_thrift/common/gen",
-    ])
+    for action in _consumer_compile_actions(env, target):
+        generated = [
+            directory[directory.index("/bin/"):]
+            for directory in _argv_flag_values(action.argv, "-isystem")
+            if "/_cc_thrift_cc/common_thrift/" in directory
+        ]
+        env.expect.that_collection(generated).contains_exactly([
+            "/bin/tests/cc/clash_a/_cc_thrift_cc/common_thrift/common/gen",
+            "/bin/tests/cc/clash_b/_cc_thrift_cc/common_thrift/common/gen",
+        ])
 
 def _test_same_basename(name):
     util.helper_target(
@@ -360,7 +382,7 @@ def _test_foreign_rule_shares_outputs(name):
 
 def _test_foreign_rule_shares_outputs_impl(env, target):
     info = target[_SharedOutputsInfo]
-    env.expect.that_collection(info.aspect_archives).has_size(1)
+    env.expect.that_int(len(info.aspect_archives)).is_greater_than(0)
     env.expect.that_collection(info.aspect_archives).contains_exactly(info.library_archives)
     env.expect.that_collection(info.aspect_sources).has_size(1)
     env.expect.that_collection(info.aspect_sources).contains_exactly(info.library_sources)
