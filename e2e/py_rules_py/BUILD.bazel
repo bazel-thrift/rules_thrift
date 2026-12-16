@@ -192,3 +192,25 @@ py_thrift_closure_test(
         ":parent_empty_py",
     ],
 )
+
+genrule(
+    name = "probe_gen",
+    outs = ["probe_gen.py"],
+    cmd = "echo 'X = 1' > $@",
+)
+
+py_library(
+    name = "helper_with_gen_src",
+    srcs = [":probe_gen"],
+    tags = ["manual"],
+    deps = [
+        ":dup_a_py",
+        ":dup_b_py",
+    ],
+)
+
+py_thrift_closure_test(
+    name = "gen_src_helper_closure_test",
+    tags = ["manual"],
+    deps = [":helper_with_gen_src"],
+)

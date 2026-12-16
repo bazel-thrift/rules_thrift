@@ -45,8 +45,10 @@ py_thrift_closure_test(<a href="#py_thrift_closure_test-name">name</a>, <a href=
 
 Validates that all py_thrift_library targets reachable from deps compose without module collisions or cross-owner package shadowing.
 
-Use this rule when a consumer combines unrelated py_thrift_library targets directly (for example in
-a py_test or py_binary) and wants an explicit test target checking their combined Python namespaces.
+Validation runs as a build action of the test target, so module collisions and cross-owner package
+shadowing fail during build (FAILED TO BUILD) before the test executes. Use this rule when a
+consumer combines unrelated py_thrift_library targets directly (for example in a py_test or
+py_binary) and wants an explicit test target checking their combined Python namespaces.
 
 **ATTRIBUTES**
 
@@ -85,7 +87,7 @@ Python provider.
 | <a id="py_thrift_toolchain-generator_options"></a>generator_options |  Generator options for every library, for example enum and type_hints.   | List of strings | optional |  `[]`  |
 | <a id="py_thrift_toolchain-include_path_validator"></a>include_path_validator |  Checks that no include path names two .thrift files under different include roots.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rules_thrift//cc/private:validate_include_paths"`  |
 | <a id="py_thrift_toolchain-init_file_policy"></a>init_file_policy |  How generated __init__.py and __init__.pyi files are handled during per-node staging: - "all" (default): drop every generated __init__.py and __init__.pyi file so a library with   namespace py acme and another with namespace py acme.alpha in separate per-thrift_library trees   compose across sys.path and type-checker search paths via PEP 420 out of the box (omitting   generated __all__ lists). - "empty": drop only 0-byte __init__.py and __init__.pyi files; sibling subpackages under an empty   parent namespace still compose while non-empty leaf __init__.py / __init__.pyi files are kept   (a parent namespace that defines its own types will shadow child subpackages in separate trees). - "none": keep every generated __init__.py and __init__.pyi file verbatim; if two thrift_library   targets in a closure emit the same __init__.py or __init__.pyi path, or one shadows another   under the same package prefix, validation reports an error.   | String | optional |  `"all"`  |
-| <a id="py_thrift_toolchain-pyi_generator"></a>pyi_generator |  Optional second --gen name that generates .pyi type stubs, for example mstch_pyi. When empty, a single ThriftPyGen action writes both staged .py and .pyi trees from one compiler pass (scanning for any .pyi files emitted alongside .py, or writing an empty directory when none are emitted). When set, ThriftPyiGen runs lazily only when type stubs are requested.   | String | optional |  `""`  |
+| <a id="py_thrift_toolchain-pyi_generator"></a>pyi_generator |  Optional second --gen name that generates .pyi type stubs, for example mstch_pyi. When empty, a single ThriftPyGen action writes both staged .py and .pyi trees from one compiler pass (scanning for any .pyi files emitted alongside .py, or writing an empty .pyi directory that runtime builds materialize with zero file blobs). When set, ThriftPyiGen runs lazily only when type stubs are requested.   | String | optional |  `""`  |
 | <a id="py_thrift_toolchain-pyi_generator_options"></a>pyi_generator_options |  Generator options for pyi_generator, before each library's own generator_options.   | List of strings | optional |  `[]`  |
 | <a id="py_thrift_toolchain-stager"></a>stager |  Runs the Thrift compiler into a temporary directory and writes each thrift_library's staged .py/.pyi tree and module manifest directly, copies a single direct tree for cross-repo fallback when needed, and performs linear closure validation (coverage, exact module collisions, and cross-owner package shadowing). The default builds from source with the execution platform's C++ toolchain (POSIX: Linux and macOS); override with a prebuilt tool where needed.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rules_thrift//python/private:stage_py_thrift"`  |
 

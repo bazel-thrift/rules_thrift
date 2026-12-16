@@ -83,3 +83,15 @@ if bazel test //:shadow_closure_test 2>"$TMPERR"; then
   exit 1
 fi
 grep -q "shadows .*under acme/" "$TMPERR"
+
+if bazel test //:gen_src_helper_closure_test 2>"$TMPERR"; then
+  echo "ERROR: expected gen_src_helper_closure_test to fail" >&2
+  exit 1
+fi
+grep -q "both generate acme/dup/" "$TMPERR"
+
+if bazel build --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect --output_groups=+_validation //:helper_with_gen_src 2>"$TMPERR"; then
+  echo "ERROR: expected py_thrift_closure_aspect to catch helper_with_gen_src" >&2
+  exit 1
+fi
+grep -q "both generate acme/dup/" "$TMPERR"

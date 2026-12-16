@@ -36,6 +36,7 @@ _PyThriftDepInfo = provider(
     doc = "Internal boundary closure metadata propagated across py_library deps without referencing any Python ruleset provider.",
     fields = {
         "closures": "depset[File]: nearest-boundary closure files reachable through deps.",
+        "has_closures": "bool: whether closures is non-empty.",
     },
 )
 
@@ -43,6 +44,7 @@ _PyThriftClosureAspectInfo = provider(
     doc = "Internal boundary closure and validation metadata propagated by py_thrift_closure_aspect.",
     fields = {
         "closures": "depset[File]: nearest-boundary closure files reachable through deps.",
+        "has_closures": "bool: whether closures is non-empty.",
         "validations": "depset[File]: closure validation outputs from merged targets in the subgraph.",
     },
 )
@@ -325,36 +327,46 @@ def py_thrift_aspect(name, thrift_toolchain_type = _THRIFT_TOOLCHAIN, py_thrift_
 def _collect_boundary_closures(target, ctx, info_provider, collect_validations = False):
     if _PyThriftNodeInfo in target:
         return [depset([target[_PyThriftNodeInfo].closure_file])], [], True
-    src_closures = []
-    src_validations = []
+    bridge_closures = []
+    other_closures = []
+    other_validations = []
     srcs = getattr(ctx.rule.attr, "srcs", None)
     if type(srcs) == "list":
         for src in srcs:
-            if info_provider in src:
-                src_closures.append(src[info_provider].closures)
+            if _PyThriftNodeInfo in src:
+                bridge_closures.append(depset([src[_PyThriftNodeInfo].closure_file]))
+            elif info_provider in src:
+                info = src[info_provider]
+                if info.has_closures:
+                    other_closures.append(info.closures)
                 if collect_validations:
-                    src_validations.append(src[info_provider].validations)
-    if src_closures:
-        return src_closures, src_validations, True
-    dep_closures = []
-    dep_validations = []
+                    other_validations.append(info.validations)
+    if bridge_closures:
+        return bridge_closures, [], True
     for attr_name in ("deps", "venv"):
         attr_val = getattr(ctx.rule.attr, attr_name, None)
         if type(attr_val) == "list":
             for dep in attr_val:
                 if info_provider in dep:
-                    dep_closures.append(dep[info_provider].closures)
+                    info = dep[info_provider]
+                    if info.has_closures:
+                        other_closures.append(info.closures)
                     if collect_validations:
-                        dep_validations.append(dep[info_provider].validations)
+                        other_validations.append(info.validations)
         elif attr_val != None and info_provider in attr_val:
-            dep_closures.append(attr_val[info_provider].closures)
+            info = attr_val[info_provider]
+            if info.has_closures:
+                other_closures.append(info.closures)
             if collect_validations:
-                dep_validations.append(attr_val[info_provider].validations)
-    return dep_closures, dep_validations, False
+                other_validations.append(info.validations)
+    return other_closures, other_validations, False
 
 def _py_thrift_dep_aspect_impl(target, ctx):
     closures, _validations, _is_boundary = _collect_boundary_closures(target, ctx, _PyThriftDepInfo)
-    return [_PyThriftDepInfo(closures = depset(transitive = closures))]
+    return [_PyThriftDepInfo(
+        closures = depset(transitive = closures),
+        has_closures = bool(closures),
+    )]
 
 _py_thrift_dep_aspect = aspect(
     implementation = _py_thrift_dep_aspect_impl,
@@ -418,6 +430,7 @@ def _py_thrift_closure_aspect_impl(target, ctx):
     if is_boundary or len(closures) < 2:
         providers = [_PyThriftClosureAspectInfo(
             closures = depset(transitive = closures),
+            has_closures = bool(closures),
             validations = validations,
         )]
         if child_validations:
@@ -442,6 +455,7 @@ def _py_thrift_closure_aspect_impl(target, ctx):
     return [
         _PyThriftClosureAspectInfo(
             closures = depset([merged]),
+            has_closures = True,
             validations = all_validations,
         ),
         OutputGroupInfo(_validation = all_validations),
@@ -495,8 +509,10 @@ py_thrift_closure_test = rule(
     implementation = _py_thrift_closure_test_impl,
     doc = """Validates that all py_thrift_library targets reachable from deps compose without module collisions or cross-owner package shadowing.
 
-Use this rule when a consumer combines unrelated py_thrift_library targets directly (for example in
-a py_test or py_binary) and wants an explicit test target checking their combined Python namespaces.""",
+Validation runs as a build action of the test target, so module collisions and cross-owner package
+shadowing fail during build (FAILED TO BUILD) before the test executes. Use this rule when a
+consumer combines unrelated py_thrift_library targets directly (for example in a py_test or
+py_binary) and wants an explicit test target checking their combined Python namespaces.""",
     attrs = {
         "deps": attr.label_list(
             aspects = [_py_thrift_dep_aspect],

@@ -37,8 +37,9 @@ Python provider.""",
             default = "",
             doc = """Optional second --gen name that generates .pyi type stubs, for example mstch_pyi.
 When empty, a single ThriftPyGen action writes both staged .py and .pyi trees from one compiler
-pass (scanning for any .pyi files emitted alongside .py, or writing an empty directory when none
-are emitted). When set, ThriftPyiGen runs lazily only when type stubs are requested.""",
+pass (scanning for any .pyi files emitted alongside .py, or writing an empty .pyi directory that
+runtime builds materialize with zero file blobs). When set, ThriftPyiGen runs lazily only when type
+stubs are requested.""",
         ),
         "pyi_generator_options": attr.string_list(
             doc = "Generator options for pyi_generator, before each library's own generator_options.",

@@ -324,8 +324,9 @@ runfiles alongside `.py` modules.
   `py_thrift_library` writes a compact `.closure` summary from its own direct `.manifest` and the
   `.closure` files of its direct `deps` (an internal `srcs`/`deps` aspect stops at each
   `py_thrift_library` boundary, without referencing `PyInfo`). Each `ThriftPyValidate` action
-  (`_validation`, skippable with `--norun_validations`) therefore reads only direct inputs
-  (`O(N + E)` across the graph) and fails the build if:
+  (`_validation`, skippable with `--norun_validations`) therefore takes only direct input files
+  (`O(N + E)` validation input files across the graph; each `.closure` summary carries the
+  transitive module list) and fails the build if:
   - any direct `thrift_library` dep of `thrift` is not covered by a `py_thrift_library` in `deps`
     (transitively sound by induction);
   - any two distinct `thrift_library` targets in the closure generate the same Python module path
@@ -353,9 +354,9 @@ runfiles alongside `.py` modules.
 - **Apache Thrift 0.22.0 and `.pyi` stubs:** Apache Thrift's `--gen py:enum,type_hints` emits
   inline PEP 484 annotations inside `.py` files and emits no `.pyi` files. When `pyi_generator`
   is empty on `py_thrift_toolchain`, the single `ThriftPyGen` pass emits the `.py` tree and an
-  empty `.pyi` directory (zero file blobs); compilers with a separate stub generator (such as
-  `fbthrift`'s `mstch_pyi`) set `pyi_generator` on `py_thrift_toolchain`, keeping `ThriftPyiGen`
-  lazy so runtime builds never invoke it.
+  empty `.pyi` directory (materialized on runtime builds with zero file blobs); compilers with a
+  separate stub generator (such as `fbthrift`'s `mstch_pyi`) set `pyi_generator` on
+  `py_thrift_toolchain`, keeping `ThriftPyiGen` lazy so runtime builds never invoke it.
 - **Bytecode precompilation:** Generated outputs are directory (tree) artifacts. In
   `rules_python`, directory `srcs` skip `.pyc` precompilation and rely on `DefaultInfo.runfiles`
   (populated by `rules_thrift`'s bridge rule).
