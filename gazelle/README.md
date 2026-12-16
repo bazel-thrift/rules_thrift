@@ -5,7 +5,7 @@ Generates a `thrift_library` for each `.thrift` file of a package, resolves its 
 targets.
 
 The extension is the module `gazelle_rules_thrift`, which is not in the BCR yet. It ships in
-the archive of each [release](https://github.com/xangcastle/rules_thrift/releases), whose notes
+the archive of each [release](https://github.com/bazel-thrift/rules_thrift/releases), whose notes
 give the `archive_override` with the integrity of that archive:
 
 ```starlark
@@ -15,7 +15,7 @@ archive_override(
     module_name = "gazelle_rules_thrift",
     integrity = "sha256-...",
     strip_prefix = "rules_thrift-<version>/gazelle",
-    urls = ["https://github.com/xangcastle/rules_thrift/releases/download/v<version>/rules_thrift-v<version>.tar.gz"],
+    urls = ["https://github.com/bazel-thrift/rules_thrift/releases/download/v<version>/rules_thrift-v<version>.tar.gz"],
 )
 ```
 
