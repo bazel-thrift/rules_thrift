@@ -457,6 +457,95 @@ def _test_closure_aspect_merges_only_when_needed_impl(env, target):
         "tests/python/_py_thrift/test_closure_aspect_merges_only_when_needed_p2.py.closure",
     ])
 
+def _gen_py_src_impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name + ".py")
+    ctx.actions.write(output = out, content = "X = 1\n")
+    return [DefaultInfo(files = depset([out]))]
+
+_gen_py_src = rule(implementation = _gen_py_src_impl)
+
+def _test_generated_src_helper_preserves_dep_closures(name):
+    util.helper_target(thrift_library, name = name + "_t1", srcs = ["dep.thrift"])
+    util.helper_target(thrift_library, name = name + "_t2", srcs = ["default.thrift"])
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_p1", thrift = name + "_t1", tags = ["manual"])
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_p2", thrift = name + "_t2", tags = ["manual"])
+    util.helper_target(_gen_py_src, name = name + "_gen")
+    util.helper_target(
+        fake_py_library_minimal,
+        name = name + "_helper",
+        srcs = [name + "_gen"],
+        deps = [name + "_p1", name + "_p2"],
+    )
+    util.helper_target(
+        py_thrift_closure_test,
+        name = name + "_subject",
+        deps = [name + "_helper"],
+    )
+    analysis_test(
+        name = name,
+        impl = _test_generated_src_helper_preserves_dep_closures_impl,
+        target = name + "_subject",
+        config_settings = {"//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS},
+    )
+
+def _test_generated_src_helper_preserves_dep_closures_impl(env, target):
+    action = env.expect.that_target(target).action_named("ThriftPyValidate")
+    inputs = [f.short_path for f in action.actual.inputs.to_list() if f.short_path.endswith(".closure") or f.short_path.endswith(".manifest")]
+    env.expect.that_collection(inputs).contains_exactly([
+        "tests/python/_py_thrift/test_generated_src_helper_preserves_dep_closures_p1.py.closure",
+        "tests/python/_py_thrift/test_generated_src_helper_preserves_dep_closures_p2.py.closure",
+    ])
+
+def _test_generated_src_helper_closure_aspect(name):
+    util.helper_target(thrift_library, name = name + "_t1", srcs = ["dep.thrift"])
+    util.helper_target(thrift_library, name = name + "_t2", srcs = ["default.thrift"])
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_p1", thrift = name + "_t1", tags = ["manual"])
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_p2", thrift = name + "_t2", tags = ["manual"])
+    util.helper_target(_gen_py_src, name = name + "_gen")
+    util.helper_target(
+        fake_py_library_minimal,
+        name = name + "_helper",
+        srcs = [name + "_gen"],
+        deps = [name + "_p1", name + "_p2"],
+    )
+    analysis_test(
+        name = name,
+        impl = _test_generated_src_helper_closure_aspect_impl,
+        target = name + "_helper",
+        testing_aspect = _CLOSURE_ASPECT_ACTIONS,
+        config_settings = {"//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS},
+    )
+
+def _test_generated_src_helper_closure_aspect_impl(env, target):
+    action = env.expect.that_target(target).action_named("ThriftPyValidate")
+    inputs = [f.short_path for f in action.actual.inputs.to_list() if f.short_path.endswith(".closure") or f.short_path.endswith(".manifest")]
+    env.expect.that_collection(inputs).contains_exactly([
+        "tests/python/_py_thrift/test_generated_src_helper_closure_aspect_p1.py.closure",
+        "tests/python/_py_thrift/test_generated_src_helper_closure_aspect_p2.py.closure",
+    ])
+
+def _test_generated_src_helper_single_dep_no_aspect_action(name):
+    util.helper_target(thrift_library, name = name + "_t1", srcs = ["dep.thrift"])
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_p1", thrift = name + "_t1", tags = ["manual"])
+    util.helper_target(_gen_py_src, name = name + "_gen")
+    util.helper_target(
+        fake_py_library_minimal,
+        name = name + "_helper",
+        srcs = [name + "_gen"],
+        deps = [name + "_p1"],
+    )
+    analysis_test(
+        name = name,
+        impl = _test_generated_src_helper_single_dep_no_aspect_action_impl,
+        target = name + "_helper",
+        testing_aspect = _CLOSURE_ASPECT_ACTIONS,
+        config_settings = {"//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS},
+    )
+
+def _test_generated_src_helper_single_dep_no_aspect_action_impl(env, target):
+    validate_actions = [a for a in target.actions if a.mnemonic == "ThriftPyValidate"]
+    env.expect.that_collection(validate_actions).has_size(0)
+
 def _test_bridge_zero_copy_and_validation_only(name):
     util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
     _py_lib_pyi_srcs_pyi_deps(
@@ -742,6 +831,9 @@ def py_thrift_test_suite(name):
             _test_linear_closure_validation_inputs,
             _test_closure_test_rule_and_aspect,
             _test_closure_aspect_merges_only_when_needed,
+            _test_generated_src_helper_preserves_dep_closures,
+            _test_generated_src_helper_closure_aspect,
+            _test_generated_src_helper_single_dep_no_aspect_action,
             _test_bridge_zero_copy_and_validation_only,
             _test_pyi_bridge_no_output_group_and_empty_runfiles,
             _test_diamond_single_codegen,
