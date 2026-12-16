@@ -71,6 +71,9 @@ jobs:
       - name: e2e/java
         working-directory: e2e/java
         run: bazel --bazelrc="${{ github.workspace }}/.bazelrc.ferris" test //...
+      - name: duplicate Java classes
+        working-directory: e2e/java
+        run: BAZEL="bazel --bazelrc=${{ github.workspace }}/.bazelrc.ferris" sh expect_failures.sh
       - name: gazelle
         working-directory: gazelle
         env:
