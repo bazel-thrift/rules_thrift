@@ -1,0 +1,37 @@
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_hint")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+# gazelle:thrift_tree idl
+# gazelle:thrift_include_root idl/idl/defs
+# gazelle:thrift_srcs_dir preprocessed
+# gazelle:thrift_cpp_include common/hash/dense_map.h //common/hash:dense_map
+# gazelle:thrift_cc_include_prefix {package}
+# gazelle:exclude idl
+
+thrift_library(
+    name = "ads_thrift",
+    srcs = ["preprocessed/ads.thrift"],
+    aspect_hints = [
+        ":ads_thrift_cc_hint",
+        ":cc_thrift_include_prefix",
+    ],
+    strip_include_prefix = "preprocessed",
+    deps = [":pin_thrift"],
+)
+
+cc_thrift_hint(
+    name = "ads_thrift_cc_hint",
+    deps = ["//common/hash:dense_map"],
+)
+
+thrift_library(
+    name = "pin_thrift",
+    srcs = ["preprocessed/pin.thrift"],
+    aspect_hints = [":cc_thrift_include_prefix"],
+    strip_include_prefix = "preprocessed",
+)
+
+cc_thrift_hint(
+    name = "cc_thrift_include_prefix",
+    include_prefix = "idl",
+)

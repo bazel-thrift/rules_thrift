@@ -19,6 +19,7 @@ const (
 	ccThriftLibraryKind = "cc_thrift_library"
 	ccThriftHintKind    = "cc_thrift_hint"
 	ccHintSuffix        = "_cc_hint"
+	ccIncludePrefixHint = "cc_thrift_include_prefix"
 	repoPathKey         = "_thrift_repo_path"
 	includeRootKey      = "_thrift_include_root"
 )
@@ -32,6 +33,7 @@ func (*thriftLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 	tc := getThriftConfig(args.Config)
 	var res language.GenerateResult
 	generated := map[string]bool{}
+	includePrefix := tc.ccIncludePrefixFor(args.Rel)
 	for _, src := range sources(args, tc) {
 		base := strings.TrimSuffix(path.Base(src.pkgPath), ".thrift")
 		name := strings.ReplaceAll(tc.libraryName, "{base}", base)
@@ -71,7 +73,7 @@ func (*thriftLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 		generated[name] = true
 
 		ccDeps := tc.ccDepsOf(info.cppIncludes)
-		setAspectHints(lib, args.File, args.Config, args.Rel, len(ccDeps) > 0)
+		setAspectHints(lib, args.File, args.Config, args.Rel, len(ccDeps) > 0, includePrefix != "")
 		if len(ccDeps) > 0 {
 			hint := rule.NewRule(ccThriftHintKind, name+ccHintSuffix)
 			hint.SetAttr("deps", ccDeps)
@@ -97,6 +99,13 @@ func (*thriftLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 			res.Imports = append(res.Imports, []string(nil))
 			generated[ccLib.Name()] = true
 		}
+	}
+	if includePrefix != "" && len(res.Gen) > 0 {
+		hint := rule.NewRule(ccThriftHintKind, ccIncludePrefixHint)
+		hint.SetAttr("include_prefix", includePrefix)
+		res.Gen = append(res.Gen, hint)
+		res.Imports = append(res.Imports, []string(nil))
+		generated[hint.Name()] = true
 	}
 	res.Empty = emptyRules(args.File, args.Config, generated)
 	return res
@@ -178,32 +187,40 @@ func stripIncludePrefixFor(pkg, root string) string {
 }
 
 // setAspectHints sets aspect_hints of lib to those of the rule with its name in f, without the
-// <name>_cc_hint that Gazelle generates, plus that hint when withHint is true. aspect_hints is
+// <name>_cc_hint and cc_thrift_include_prefix hints that Gazelle generates, plus <name>_cc_hint
+// when withHint is true and cc_thrift_include_prefix when withPrefix is true. aspect_hints is
 // shared by every aspect, so hints that Gazelle does not generate are kept in their order. A
-// value that is not a plain list of strings, such as a select, is kept as it is, and when lib
-// needs its hint the log says which label to add by hand.
-func setAspectHints(lib *rule.Rule, f *rule.File, c *config.Config, pkg string, withHint bool) {
+// value that is not a plain list of strings, such as a select, is kept as it is, and the log
+// names each hint that lib needs and that has to be added by hand.
+func setAspectHints(lib *rule.Rule, f *rule.File, c *config.Config, pkg string, withHint, withPrefix bool) {
 	own := lib.Name() + ccHintSuffix
 	var hints []string
 	if existing := existingRule(f, c, lib.Kind(), lib.Name()); existing != nil && existing.Attr("aspect_hints") != nil {
 		values := existing.AttrStrings("aspect_hints")
 		if values == nil {
+			if !withHint && !withPrefix {
+				log.Printf("//%s:%s: aspect_hints is not a list of strings; leaving it as it is", pkg, lib.Name())
+			}
 			if withHint {
 				log.Printf("//%s:%s: aspect_hints is not a list of strings; leaving it as it is. Add \":%s\" to it by hand: it carries the C++ libraries of the cpp_include lines of its sources", pkg, lib.Name(), own)
-			} else {
-				log.Printf("//%s:%s: aspect_hints is not a list of strings; leaving it as it is", pkg, lib.Name())
+			}
+			if withPrefix {
+				log.Printf("//%s:%s: aspect_hints is not a list of strings; leaving it as it is. Add \":%s\" to it by hand: it carries the include_prefix of # gazelle:%s", pkg, lib.Name(), ccIncludePrefixHint, ccIncludePrefixDirective)
 			}
 			lib.SetAttr("aspect_hints", existing.Attr("aspect_hints"))
 			return
 		}
 		for _, value := range values {
-			if !namesHint(value, pkg, own) {
+			if !namesHint(value, pkg, own) && !namesHint(value, pkg, ccIncludePrefixHint) {
 				hints = append(hints, value)
 			}
 		}
 	}
 	if withHint {
 		hints = append(hints, ":"+own)
+	}
+	if withPrefix {
+		hints = append(hints, ":"+ccIncludePrefixHint)
 	}
 	if len(hints) > 0 {
 		lib.SetAttr("aspect_hints", hints)
@@ -244,7 +261,7 @@ func emptyRules(f *rule.File, c *config.Config, generated map[string]bool) []*ru
 	for _, r := range f.Rules {
 		kind := unmappedKind(c, r.Kind())
 		ours := kind == thriftLibraryKind || kind == ccThriftLibraryKind ||
-			(kind == ccThriftHintKind && strings.HasSuffix(r.Name(), ccHintSuffix))
+			(kind == ccThriftHintKind && (strings.HasSuffix(r.Name(), ccHintSuffix) || r.Name() == ccIncludePrefixHint))
 		if ours && !generated[r.Name()] {
 			empty = append(empty, rule.NewRule(r.Kind(), r.Name()))
 		}
