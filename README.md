@@ -55,7 +55,7 @@ page.
 |---|---|---|
 | `@rules_thrift//thrift:defs.bzl` | `thrift_library`, `thrift_toolchain`, `ThriftInfo`, `ThriftToolchainInfo` | [docs/thrift.md](docs/thrift.md) |
 | `@rules_thrift//cc:defs.bzl` | `cc_thrift_library`, `cc_thrift_hint`, `cc_thrift_toolchain`, `cc_thrift_aspect`, `cc_thrift_library_rule`, `default_cc_thrift_aspect`, `CcThriftInfo`, `CcThriftHintInfo`, `CcThriftToolchainInfo` | [docs/cc.md](docs/cc.md) |
-| `@rules_thrift//python:defs.bzl` | `make_py_thrift_library`, `py_thrift_toolchain`, `py_thrift_aspect`, `py_thrift_stage_rule`, `default_py_thrift_aspect`, `default_py_thrift_stage`, `PyThriftInfo`, `PyThriftToolchainInfo` | [docs/python.md](docs/python.md) |
+| `@rules_thrift//python:defs.bzl` | `make_py_thrift_library`, `py_thrift_toolchain`, `py_thrift_aspect`, `py_thrift_sources_rule`, `default_py_thrift_aspect`, `default_py_thrift_sources`, `PyThriftInfo`, `PyThriftToolchainInfo` | [docs/python.md](docs/python.md) |
 | `@rules_thrift//python:extensions.bzl` | `python` (Bzlmod binding extension) | [docs/python_extensions.md](docs/python_extensions.md) |
 
 The references are generated from the docstrings with Stardoc: `bazel run //docs:update`
@@ -174,9 +174,10 @@ default one.
 
 Python support is provider-agnostic: `rules_thrift` does not depend on `rules_python` or
 `rules_py`, never loads or instantiates `PyInfo` or `PyRuntimeInfo`, and never passes `.pyi`
-stubs through `OutputGroupInfo`. Instead, `rules_thrift` runs the Thrift compiler once per
-`thrift_library` via `default_py_thrift_aspect`, stages generated `.py` and `.pyi` trees into
-`DefaultInfo` targets, and delegates `py_library` construction to the caller's Python ruleset.
+stubs through `OutputGroupInfo`. Instead, `default_py_thrift_aspect` runs the Thrift compiler and
+stages each `thrift_library` once into per-node `.py` and `.pyi` directory artifacts, and
+`py_thrift_library` delegates `py_library` construction and transitive composition to the caller's
+Python ruleset.
 
 ### Layer 1: pure Starlark (`make_py_thrift_library`)
 
@@ -221,6 +222,35 @@ thrift_py.bind(
 use_repo(thrift_py, "rules_thrift_python")
 ```
 
+Declare one `py_thrift_library` per `thrift_library` and mirror its dependencies through `deps`:
+
+```starlark
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+load("@rules_thrift_python//:defs.bzl", "py_thrift_library")
+
+thrift_library(
+    name = "common",
+    srcs = ["common.thrift"],
+)
+
+py_thrift_library(
+    name = "common_py",
+    thrift = ":common",
+)
+
+thrift_library(
+    name = "alpha",
+    srcs = ["alpha.thrift"],
+    deps = [":common"],
+)
+
+py_thrift_library(
+    name = "alpha_py",
+    thrift = ":alpha",
+    deps = [":common_py"],
+)
+```
+
 ### Type stubs (`.pyi`), attribute names, and custom `py_library` rules
 
 Because Python rulesets disagree on type-only attribute names, `make_py_thrift_library` and
@@ -228,10 +258,10 @@ Because Python rulesets disagree on type-only attribute names, `make_py_thrift_l
 
 | Ruleset | `pyi_srcs_attr` | `type_deps_attr` | Behavior |
 |---|---|---|---|
-| `rules_python` (`>= 1.1`, e.g. `2.5.2`) | `"pyi_srcs"` (default) | `"pyi_deps"` (default) | Separate `.py` and `.pyi` trees; `.pyi` stays out of runtime `sys.path` and runfiles. |
-| `rules_py` `2.0.0-rc0` | `"srcs"` | `"pyi_deps"` | Separate trees; `_<name>_pyi_lib` feeds `PyInfo.transitive_pyi_files` and `PyInfo.pyi_imports` without touching runtime. |
-| `rules_py` (post-`2.0.0-rc0` with `type_deps` and `pyi_srcs`) | `"pyi_srcs"` | `"type_deps"` | Separate trees attached through `type_deps`. |
-| Custom minimal `py_library(name, srcs, imports, deps, data)` | ignored | `None` (`""` in `python.bind`) | PEP 561 inline mode: `.py` and `.pyi` are staged side-by-side in one tree passed to `srcs`. |
+| `rules_python` (`>= 1.1`, e.g. `2.5.2`) | `"pyi_srcs"` (default) | `"pyi_deps"` (default) | Separate per-node `.py` and `.pyi` trees; `.pyi` stays out of runtime `sys.path` and runfiles. |
+| `rules_py` `2.0.0-rc0` | `"srcs"` | `"pyi_deps"` | Separate per-node trees; `_<name>_pyi_lib` feeds `PyInfo.transitive_pyi_files` and `PyInfo.pyi_imports` without touching runtime. |
+| `rules_py` (post-`2.0.0-rc0` with `type_deps` and `pyi_srcs`) | `"pyi_srcs"` | `"type_deps"` | Separate per-node trees attached through `type_deps`. |
+| Custom minimal `py_library(name, srcs, imports, deps, data)` | ignored | `None` (`""` in `python.bind`) | PEP 561 inline mode: `.py` and `.pyi` are staged side-by-side in one per-node tree passed to `srcs`. |
 
 The inline mode (`type_deps_attr = None`) works with any custom `py_library` that has no
 type-only dependency attribute, but is not the default because `.pyi` stubs then enter runtime
@@ -239,59 +269,69 @@ runfiles alongside `.py` modules.
 
 ### Staging model, namespaces, and trade-offs
 
-- **Single compilation in diamond graphs:** `ThriftPyGen` (and `ThriftPyiGen` when
-  `pyi_generator` is set on `py_thrift_toolchain`) runs once per `thrift_library`. Two
-  `py_thrift_library` targets that share a transitive `thrift_library` reuse its compiled trees.
-- **Transitive closure staging:** Because `rules_thrift` does not construct `PyInfo`, each
-  `py_thrift_library` stages the transitive closure of its `thrift_library` deps into one
-  package-local directory (`_py_thrift/<name>/py`, and `.../pyi` when separated) so consumers
-  never have to mirror intermediate `thrift_library` targets as parallel `py_thrift_library`
-  targets. The trade-off is that staging copies scale with the closure size per
-  `py_thrift_library`, and in a diamond graph shared transitive modules appear in both staged
-  trees (deduplicated at runtime by `sys.modules`).
-- **PEP 420 namespaces and `init_file_policy`:** `py_thrift_toolchain.init_file_policy`
-  controls how generated `__init__.py` and `__init__.pyi` files are staged (the same rule
-  applies to both runtime sources and type stubs):
-  - `"empty"` (default): drops 0-byte `__init__.py` and `__init__.pyi` stubs created for
-    intermediate parent namespaces while keeping non-empty leaf `__init__.py` and `__init__.pyi`
-    files (such as Apache Thrift's `__all__` lists). Sibling subpackages under an empty parent
-    namespace (for example `acme.alpha` and `acme.beta`) compose across `sys.path` and type-check
-    search paths. If one `py_thrift_library` generates a non-empty parent package (`namespace py
-    acme` with `acme/__init__.py` or `acme/__init__.pyi`) and another generates a child
-    subpackage (`namespace py acme.alpha`), Python and type checkers treat `acme` as a regular
-    package and shadow `acme.alpha`.
-  - `"all"`: drops every generated `__init__.py` and `__init__.pyi` file so parent namespaces
-    with their own types and child subpackages in separate `py_thrift_library` targets compose
-    across `sys.path` and stub roots in any order, at the cost of omitting generated `__all__`
-    lists.
-  - `"none"`: preserves all generated `__init__.py` and `__init__.pyi` files verbatim; if two
-    `thrift_library` targets in one closure emit the same `__init__.py` or `__init__.pyi` path,
-    staging fails as a collision.
+- **Per-`thrift_library` compilation and staging (O(N), zero transitive copies):** `ThriftPyGen`
+  (and `ThriftPyiGen` when `pyi_generator` is set on `py_thrift_toolchain`) and per-node staging
+  (`ThriftPyStage` / `ThriftPyiStage` / `ThriftPyInlineStage`, lazy so Bazel only executes the
+  mode consumed) run once per `thrift_library` inside `py_thrift_aspect`. In a same-repository
+  `py_thrift_library`, the bridge forwards that single staged tree directly with zero copy actions
+  and sets `imports` to the aspect's output directory (same package or relative `../...`). The
+  consumer's `py_library` composes transitive trees and stubs through `deps`, so in a chain of N
+  libraries of B bytes each, staging copies O(N * B) bytes total instead of O(N^2 * B), and in a
+  diamond graph `common` is compiled once, staged once, and placed on `sys.path` once.
+- **External-repository fallback and aliases:** Because `rules_py` forbids `imports` that climb
+  above the repository root, if a `py_thrift_library` wraps a `thrift_library` from another
+  repository directly (instead of depending on a `py_thrift_library` defined in that repository),
+  the bridge performs an O(1) `ThriftPyCopyDirect` of only that single node's staged tree into
+  `_py_thrift/<name>/<mode>`. Passing an `alias` as `thrift` fails in analysis pointing to the
+  resolved `thrift_library` label so `imports` never silently drift.
+- **PEP 420 namespaces and `init_file_policy`:** `py_thrift_toolchain.init_file_policy` controls
+  how generated `__init__.py` and `__init__.pyi` files are staged (the same rule applies to both
+  runtime sources and type stubs):
+  - `"all"` (default): drops every generated `__init__.py` and `__init__.pyi` file so a library
+    with `namespace py acme` and another with `namespace py acme.alpha` in separate per-node trees
+    compose across `sys.path` and type-checker search paths via PEP 420 out of the box, at the
+    cost of omitting generated `__all__` lists.
+  - `"empty"`: choose when leaf packages need their generated non-empty `__init__.py` /
+    `__init__.pyi` (for example `from pkg import *` via Apache Thrift's `__all__`) and no parent
+    namespace defines its own types alongside child subpackages. Only 0-byte `__init__.py` and
+    `__init__.pyi` stubs are dropped; a parent package (`namespace py acme`) with a non-empty
+    `__init__.py` will shadow child subpackages (`namespace py acme.alpha`) in separate trees.
+  - `"none"`: choose when every generated `__init__.py` and `__init__.pyi` must be kept verbatim
+    (for example single-tree or legacy packages relying on generated init modules). If two
+    `thrift_library` targets in a closure emit the same `__init__.py` or `__init__.pyi` path,
+    validation fails as a collision.
   Non-Python artifacts such as Apache Thrift's `*-remote` scripts are always excluded.
-- **Collisions:** Conflicting module paths within one `py_thrift_library` closure fail the
-  staging action naming both `thrift_library` targets. Conflicting module paths across two
-  separate `py_thrift_library` targets depended on by one consumer are not checked and resolve
-  silently to the first matching entry on `sys.path`.
+- **Dependency coverage and cross-tree collisions (`ThriftPyValidate`):** Each per-node stage
+  writes a small sorted `.manifest` listing the staged module paths. A `_validation` action
+  (`ThriftPyValidate`, skippable with `--norun_validations`) walks `py_thrift_library` `deps` via
+  an internal `srcs`/`deps` aspect (without referencing `PyInfo`) and fails the build if:
+  - any transitive `thrift_library` of `thrift` is not covered by a `py_thrift_library` in `deps`;
+  - any two distinct `thrift_library` targets in the closure generate the same Python module path
+    (including `__init__.py` / `__init__.pyi` under `"none"`).
+  Two unrelated `py_thrift_library` targets joined only at an external `py_test` or `py_binary`
+  are outside `py_thrift_library`'s graph and still resolve to the first matching entry on
+  `sys.path`.
 - **Apache Thrift 0.22.0 and `.pyi` stubs:** Apache Thrift's `--gen py:enum,type_hints` emits
   inline PEP 484 annotations inside `.py` files and emits no `.pyi` files. When `pyi_generator`
-  is empty on `py_thrift_toolchain`, `PyThriftInfo.generated_stubs` is empty; in separated mode
-  (`type_deps_attr != None`), each `py_thrift_library` still runs one `ThriftPyiStage` action
-  over `generated_sources` (emitting an empty directory for Apache Thrift, or any `.pyi` files
-  emitted alongside `.py` by a single-pass compiler) and creates one private `_<name>_pyi_lib`
-  target. Compilers with a separate stub generator (such as `fbthrift`'s `mstch_pyi`) set
+  is empty on `py_thrift_toolchain`, `PyThriftInfo.generated_stubs` is empty; runtime builds do
+  not execute `ThriftPyiStage`, while type-checking consumers requesting the stub tree still scan
+  direct `generated_sources` for any `.pyi` files emitted alongside `.py` by a single-pass
+  compiler. Compilers with a separate stub generator (such as `fbthrift`'s `mstch_pyi`) set
   `pyi_generator` on `py_thrift_toolchain`.
 - **Bytecode precompilation:** Generated outputs are directory (tree) artifacts. In
   `rules_python`, directory `srcs` skip `.pyc` precompilation and rely on `DefaultInfo.runfiles`
-  (populated by `rules_thrift`'s staging rule).
+  (populated by `rules_thrift`'s bridge rule).
 - **Platform scope of default stager:** `@rules_thrift//python/private:stage_py_thrift` is a
   small POSIX C++11 binary (Linux and macOS, matching CI). Windows is outside v1 scope; the
   `stager` attribute on `py_thrift_toolchain` can be overridden with a prebuilt tool.
 - **End-to-end workspaces:** `e2e/py_rules_python` (`rules_python` 2.5.2, which uses `flag_alias`
   in `MODULE.bazel`, requiring Bazel 8.4+) and `e2e/py_rules_py` (`rules_py` 2.0.0-rc0, Bazel
   8.6.0+) run the same `.thrift` schemas and `py_test` suite against Apache Thrift 0.22.0 on
-  Bazel 8.6.0, 8.x, and 9.x, and verify via `bazel mod graph` that `rules_thrift` pulls neither
-  Python ruleset into the other workspace. `rules_thrift` itself (including `//python/...` and
-  `//tests/python/...`) passes on Bazel 8.0.0 (`--config=floor`).
+  Bazel 8.6.0, 8.x, and 9.x, verify via `bazel mod graph` that `rules_thrift` pulls neither
+  Python ruleset into the other workspace, and verify via `aquery` that the 3-node diamond runs
+  exactly 3 `ThriftPyGen`, 3 `ThriftPyStage`, and 0 `ThriftPyCopyDirect` actions. `rules_thrift`
+  itself (including `//python/...` and `//tests/python/...`) passes on Bazel 8.0.0
+  (`--config=floor`).
 
 ## Sandboxing and remote execution
 

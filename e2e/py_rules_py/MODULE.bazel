@@ -27,10 +27,10 @@ register_toolchains(
     "@python_interpreters//:all",
     "@py_common//:apache_thrift_toolchain",
     "@py_common//:apache_py_thrift_toolchain",
-    "@py_common//:apache_py_thrift_all_init_toolchain",
+    "@py_common//:apache_py_thrift_empty_init_toolchain",
     "@py_common//:synth_thrift_toolchain",
     "@py_common//:synth_py_thrift_toolchain",
-    "@py_common//:synth_all_init_py_thrift_toolchain",
+    "@py_common//:synth_empty_init_py_thrift_toolchain",
 )
 
 thrift_py = use_extension("@rules_thrift//python:extensions.bzl", "python")

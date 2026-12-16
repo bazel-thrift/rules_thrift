@@ -1,4 +1,4 @@
-"""Analysis and unit tests for the Python thrift aspect, staging rules, and macro factory."""
+"""Analysis and unit tests for the Python thrift aspect, per-node staging, and macro factory."""
 
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
@@ -9,7 +9,7 @@ load(
     "default_py_thrift_aspect",
     "make_py_thrift_library",
     "py_thrift_aspect",
-    "py_thrift_stage_rule",
+    "py_thrift_sources_rule",
 )
 load("//python:py_thrift_library.bzl", "aspect_name_error")
 load("//thrift:defs.bzl", "ThriftInfo", "thrift_library")
@@ -36,7 +36,8 @@ _ASPECT_ACTIONS = util.make_testing_aspect(aspects = [default_py_thrift_aspect])
 
 _ALT_TOOLCHAIN_TYPE = Label("//tests/python:alt_toolchain_type")
 _ALT_ASPECT = py_thrift_aspect(name = "alt", py_thrift_toolchain_type = _ALT_TOOLCHAIN_TYPE)
-_MISMATCHED_STAGE = py_thrift_stage_rule(_ALT_ASPECT, Label("//python:toolchain_type"))
+_MISMATCHED_SOURCES = py_thrift_sources_rule(_ALT_ASPECT, Label("//python:toolchain_type"))
+_ALT_SOURCES = py_thrift_sources_rule(_ALT_ASPECT, _ALT_TOOLCHAIN_TYPE)
 
 _py_lib_pyi_srcs_pyi_deps = make_py_thrift_library(
     py_library = fake_py_library_pyi_srcs_pyi_deps,
@@ -65,9 +66,16 @@ _py_lib_minimal_inline = make_py_thrift_library(
     type_deps_attr = None,
 )
 
-_py_lib_mismatched = make_py_thrift_library(
+_py_lib_mismatched_toolchain = make_py_thrift_library(
     py_library = fake_py_library_pyi_srcs_pyi_deps,
-    stage_rule = _MISMATCHED_STAGE,
+    sources_rule = _MISMATCHED_SOURCES,
+    aspect_name = "alt",
+)
+
+_py_lib_mismatched_aspect_name = make_py_thrift_library(
+    py_library = fake_py_library_pyi_srcs_pyi_deps,
+    sources_rule = _ALT_SOURCES,
+    aspect_name = "py",
 )
 
 def _aspect_test(name, impl, target, toolchains = _FAKE_TOOLCHAINS, expect_failure = False):
@@ -95,39 +103,40 @@ def _test_aspect_single_pass_impl(env, target):
     out = _flag_values(action, "-out")
     env.expect.that_collection(out).has_size(1)
     env.expect.that_collection(out).contains_predicate(matching.str_endswith(
-        "/bin/tests/python/_py_thrift_py/test_aspect_single_pass_subject/tests/python/default/py",
+        "/bin/tests/python/_py_thrift_py/test_aspect_single_pass_subject/gen/tests/python/default/py",
     ))
     pyi_actions = [a for a in target.actions if a.mnemonic == "ThriftPyiGen"]
     env.expect.that_collection(pyi_actions).has_size(0)
+    stage_py = [a for a in target.actions if a.mnemonic == "ThriftPyStage" and a.argv[2] == "py"]
+    env.expect.that_collection(stage_py).has_size(1)
+    env.expect.that_str(stage_py[0].argv[1]).equals("stage")
+    env.expect.that_str(stage_py[0].argv[3]).equals("all")
     info = target[PyThriftInfo]
     env.expect.that_collection([f.short_path for f in info.generated_sources.to_list()]).contains_exactly([
-        "tests/python/_py_thrift_py/test_aspect_single_pass_subject/tests/python/default/py",
+        "tests/python/_py_thrift_py/test_aspect_single_pass_subject/gen/tests/python/default/py",
     ])
     env.expect.that_collection([f.short_path for f in info.generated_stubs.to_list()]).contains_exactly([])
+    env.expect.that_collection([f.short_path for f in info.staged_sources.to_list()]).contains_exactly([
+        "tests/python/_py_thrift_py/test_aspect_single_pass_subject/py",
+    ])
+    env.expect.that_collection([f.short_path for f in info.staged_stubs.to_list()]).contains_exactly([
+        "tests/python/_py_thrift_py/test_aspect_single_pass_subject/pyi",
+    ])
 
 def _test_single_pass_pyi_stage_scans_sources(name):
-    util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
-    _py_lib_pyi_srcs_pyi_deps(
-        name = name + "_lib",
-        deps = [name + "_thrift"],
-        tags = ["manual"],
-    )
-    analysis_test(
-        name = name,
-        impl = _test_single_pass_pyi_stage_scans_sources_impl,
-        target = "_" + name + "_lib_pyi",
-        config_settings = {"//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS},
-    )
+    util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"])
+    _aspect_test(name, _test_single_pass_pyi_stage_scans_sources_impl, name + "_subject")
 
 def _test_single_pass_pyi_stage_scans_sources_impl(env, target):
     info = target[PyThriftInfo]
     env.expect.that_collection(info.generated_stubs.to_list()).has_size(0)
     action = env.expect.that_target(target).action_named("ThriftPyiStage")
-    env.expect.that_str(action.actual.argv[1]).equals("pyi")
-    env.expect.that_str(action.actual.argv[2]).equals("empty")
+    env.expect.that_str(action.actual.argv[1]).equals("stage")
+    env.expect.that_str(action.actual.argv[2]).equals("pyi")
+    env.expect.that_str(action.actual.argv[3]).equals("all")
     inputs = [f.short_path for f in action.actual.inputs.to_list()]
     env.expect.that_collection(inputs).contains(
-        "tests/python/_py_thrift_py/test_single_pass_pyi_stage_scans_sources_thrift/tests/python/default/py",
+        "tests/python/_py_thrift_py/test_single_pass_pyi_stage_scans_sources_subject/gen/tests/python/default/py",
     )
 
 def _test_aspect_dual_generator(name):
@@ -149,10 +158,10 @@ def _test_aspect_dual_generator_impl(env, target):
     pyi_action.contains_flag_values([("--gen", "mstch_pyi:strict,custom_flag")])
     info = target[PyThriftInfo]
     env.expect.that_collection([f.short_path for f in info.generated_sources.to_list()]).contains_exactly([
-        "tests/python/_py_thrift_py/test_aspect_dual_generator_subject/tests/python/default/py",
+        "tests/python/_py_thrift_py/test_aspect_dual_generator_subject/gen/tests/python/default/py",
     ])
     env.expect.that_collection([f.short_path for f in info.generated_stubs.to_list()]).contains_exactly([
-        "tests/python/_py_thrift_py/test_aspect_dual_generator_subject/tests/python/default/pyi",
+        "tests/python/_py_thrift_py/test_aspect_dual_generator_subject/gen/tests/python/default/pyi",
     ])
 
 def _test_strip_include_prefix_and_root_package(name):
@@ -175,9 +184,14 @@ def _test_strip_include_prefix_and_root_package_impl(env, target):
     env.expect.that_collection(_flag_values(action, "-I")).contains_exactly([".", "tests/python"])
     info = target[PyThriftInfo]
     env.expect.that_collection([f.short_path for f in info.generated_sources.to_list()]).contains_exactly([
-        "_py_thrift_py/root_package_fixture/root_package_fixture/py",
-        "tests/python/_py_thrift_py/test_strip_include_prefix_and_root_package_dep/dep/py",
-        "tests/python/_py_thrift_py/test_strip_include_prefix_and_root_package_subject/tests/python/default/py",
+        "_py_thrift_py/root_package_fixture/gen/root_package_fixture/py",
+        "tests/python/_py_thrift_py/test_strip_include_prefix_and_root_package_dep/gen/dep/py",
+        "tests/python/_py_thrift_py/test_strip_include_prefix_and_root_package_subject/gen/tests/python/default/py",
+    ])
+    env.expect.that_collection([f.short_path for f in info.staged_sources.to_list()]).contains_exactly([
+        "_py_thrift_py/root_package_fixture/py",
+        "tests/python/_py_thrift_py/test_strip_include_prefix_and_root_package_dep/py",
+        "tests/python/_py_thrift_py/test_strip_include_prefix_and_root_package_subject/py",
     ])
 
 def _test_same_basename_subdirs(name):
@@ -191,15 +205,27 @@ def _test_same_basename_subdirs(name):
 def _test_same_basename_subdirs_impl(env, target):
     info = target[PyThriftInfo]
     env.expect.that_collection([f.short_path for f in info.generated_sources.to_list()]).contains_exactly([
-        "tests/python/_py_thrift_py/test_same_basename_subdirs_subject/tests/python/dup/a/same/py",
-        "tests/python/_py_thrift_py/test_same_basename_subdirs_subject/tests/python/dup/b/same/py",
+        "tests/python/_py_thrift_py/test_same_basename_subdirs_subject/gen/tests/python/dup/a/same/py",
+        "tests/python/_py_thrift_py/test_same_basename_subdirs_subject/gen/tests/python/dup/b/same/py",
     ])
 
 def _test_matrix_pyi_srcs_pyi_deps(name):
-    util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
+    util.helper_target(thrift_library, name = name + "_dep_thrift", srcs = ["dep.thrift"])
+    util.helper_target(
+        thrift_library,
+        name = name + "_thrift",
+        srcs = ["default.thrift"],
+        deps = [name + "_dep_thrift"],
+    )
+    _py_lib_pyi_srcs_pyi_deps(
+        name = name + "_dep_py",
+        thrift = name + "_dep_thrift",
+        tags = ["manual"],
+    )
     _py_lib_pyi_srcs_pyi_deps(
         name = name + "_subject",
-        deps = [name + "_thrift"],
+        thrift = name + "_thrift",
+        deps = [name + "_dep_py"],
         data = ["dep.thrift"],
         tags = ["manual"],
     )
@@ -213,22 +239,23 @@ def _test_matrix_pyi_srcs_pyi_deps(name):
 def _test_matrix_pyi_srcs_pyi_deps_impl(env, target):
     info = target[FakePyCaptureInfo]
     env.expect.that_collection([f.short_path for f in info.srcs_files]).contains_exactly([
-        "tests/python/_py_thrift/test_matrix_pyi_srcs_pyi_deps_subject/py",
+        "tests/python/_py_thrift_py/test_matrix_pyi_srcs_pyi_deps_thrift/py",
     ])
     env.expect.that_collection([f.short_path for f in info.srcs_runfiles]).contains_exactly([
-        "tests/python/_py_thrift/test_matrix_pyi_srcs_pyi_deps_subject/py",
+        "tests/python/_py_thrift_py/test_matrix_pyi_srcs_pyi_deps_thrift/py",
     ])
     env.expect.that_collection(info.imports).contains_exactly([
-        "_py_thrift/test_matrix_pyi_srcs_pyi_deps_subject/py",
+        "_py_thrift_py/test_matrix_pyi_srcs_pyi_deps_thrift/py",
     ])
     env.expect.that_collection(info.type_dep_imports).contains_exactly([
-        "_py_thrift/test_matrix_pyi_srcs_pyi_deps_subject/pyi",
+        "_py_thrift_py/test_matrix_pyi_srcs_pyi_deps_thrift/pyi",
     ])
     env.expect.that_collection([f.short_path for f in info.type_dep_files]).contains_exactly([
-        "tests/python/_py_thrift/test_matrix_pyi_srcs_pyi_deps_subject/pyi",
+        "tests/python/_py_thrift_py/test_matrix_pyi_srcs_pyi_deps_thrift/pyi",
     ])
     env.expect.that_collection(info.type_dep_runfiles).has_size(0)
     env.expect.that_collection(info.deps_labels).contains_exactly([
+        str(Label("//tests/python:test_matrix_pyi_srcs_pyi_deps_dep_py")),
         str(Label("//tests/python:fake_runtime")),
     ])
     env.expect.that_collection([f.short_path for f in info.data_files]).contains_exactly([
@@ -239,7 +266,7 @@ def _test_matrix_srcs_pyi_deps(name):
     util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
     _py_lib_srcs_pyi_deps(
         name = name + "_subject",
-        deps = [name + "_thrift"],
+        thrift = name + "_thrift",
         tags = ["manual"],
     )
     analysis_test(
@@ -252,13 +279,13 @@ def _test_matrix_srcs_pyi_deps(name):
 def _test_matrix_srcs_pyi_deps_impl(env, target):
     info = target[FakePyCaptureInfo]
     env.expect.that_collection(info.imports).contains_exactly([
-        "_py_thrift/test_matrix_srcs_pyi_deps_subject/py",
+        "_py_thrift_py/test_matrix_srcs_pyi_deps_thrift/py",
     ])
     env.expect.that_collection(info.type_dep_imports).contains_exactly([
-        "_py_thrift/test_matrix_srcs_pyi_deps_subject/pyi",
+        "_py_thrift_py/test_matrix_srcs_pyi_deps_thrift/pyi",
     ])
     env.expect.that_collection([f.short_path for f in info.type_dep_files]).contains_exactly([
-        "tests/python/_py_thrift/test_matrix_srcs_pyi_deps_subject/pyi",
+        "tests/python/_py_thrift_py/test_matrix_srcs_pyi_deps_thrift/pyi",
     ])
     env.expect.that_collection(info.type_dep_runfiles).has_size(0)
 
@@ -266,7 +293,7 @@ def _test_matrix_pyi_srcs_type_deps(name):
     util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
     _py_lib_pyi_srcs_type_deps(
         name = name + "_subject",
-        deps = [name + "_thrift"],
+        thrift = name + "_thrift",
         tags = ["manual"],
     )
     analysis_test(
@@ -279,13 +306,13 @@ def _test_matrix_pyi_srcs_type_deps(name):
 def _test_matrix_pyi_srcs_type_deps_impl(env, target):
     info = target[FakePyCaptureInfo]
     env.expect.that_collection(info.imports).contains_exactly([
-        "_py_thrift/test_matrix_pyi_srcs_type_deps_subject/py",
+        "_py_thrift_py/test_matrix_pyi_srcs_type_deps_thrift/py",
     ])
     env.expect.that_collection(info.type_dep_imports).contains_exactly([
-        "_py_thrift/test_matrix_pyi_srcs_type_deps_subject/pyi",
+        "_py_thrift_py/test_matrix_pyi_srcs_type_deps_thrift/pyi",
     ])
     env.expect.that_collection([f.short_path for f in info.type_dep_files]).contains_exactly([
-        "tests/python/_py_thrift/test_matrix_pyi_srcs_type_deps_subject/pyi",
+        "tests/python/_py_thrift_py/test_matrix_pyi_srcs_type_deps_thrift/pyi",
     ])
     env.expect.that_collection(info.type_dep_runfiles).has_size(0)
 
@@ -293,7 +320,7 @@ def _test_matrix_minimal_inline(name):
     util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
     _py_lib_minimal_inline(
         name = name + "_subject",
-        deps = [name + "_thrift"],
+        thrift = name + "_thrift",
         tags = ["manual"],
     )
     analysis_test(
@@ -306,34 +333,81 @@ def _test_matrix_minimal_inline(name):
 def _test_matrix_minimal_inline_impl(env, target):
     info = target[FakePyCaptureInfo]
     env.expect.that_collection([f.short_path for f in info.srcs_files]).contains_exactly([
-        "tests/python/_py_thrift/test_matrix_minimal_inline_subject/py",
+        "tests/python/_py_thrift_py/test_matrix_minimal_inline_thrift/inline",
     ])
     env.expect.that_collection([f.short_path for f in info.srcs_runfiles]).contains_exactly([
-        "tests/python/_py_thrift/test_matrix_minimal_inline_subject/py",
+        "tests/python/_py_thrift_py/test_matrix_minimal_inline_thrift/inline",
     ])
     env.expect.that_collection(info.imports).contains_exactly([
-        "_py_thrift/test_matrix_minimal_inline_subject/py",
+        "_py_thrift_py/test_matrix_minimal_inline_thrift/inline",
     ])
     env.expect.that_collection(info.type_dep_imports).has_size(0)
     env.expect.that_collection(info.type_dep_files).has_size(0)
 
-def _test_pyi_stage_no_output_group_and_empty_runfiles(name):
-    util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
+def _test_cross_package_zero_copy_imports(name):
     _py_lib_pyi_srcs_pyi_deps(
-        name = name + "_lib",
-        deps = [name + "_thrift"],
+        name = name + "_subject",
+        thrift = "//:root_package_fixture",
         tags = ["manual"],
     )
     analysis_test(
         name = name,
-        impl = _test_pyi_stage_no_output_group_and_empty_runfiles_impl,
+        impl = _test_cross_package_zero_copy_imports_impl,
+        target = name + "_subject",
+        config_settings = {"//command_line_option:extra_toolchains": _DUAL_TOOLCHAINS},
+    )
+
+def _test_cross_package_zero_copy_imports_impl(env, target):
+    info = target[FakePyCaptureInfo]
+    env.expect.that_collection(info.imports).contains_exactly([
+        "../../_py_thrift_py/root_package_fixture/py",
+    ])
+    env.expect.that_collection(info.type_dep_imports).contains_exactly([
+        "../../_py_thrift_py/root_package_fixture/pyi",
+    ])
+    env.expect.that_collection([f.short_path for f in info.srcs_files]).contains_exactly([
+        "_py_thrift_py/root_package_fixture/py",
+    ])
+
+def _test_bridge_zero_copy_and_validation_only(name):
+    util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
+    _py_lib_pyi_srcs_pyi_deps(
+        name = name + "_lib",
+        thrift = name + "_thrift",
+        tags = ["manual"],
+    )
+    analysis_test(
+        name = name,
+        impl = _test_bridge_zero_copy_and_validation_only_impl,
+        target = "_" + name + "_lib_py",
+        config_settings = {"//command_line_option:extra_toolchains": _DUAL_TOOLCHAINS},
+    )
+
+def _test_bridge_zero_copy_and_validation_only_impl(env, target):
+    mnemonics = [a.mnemonic for a in target.actions]
+    env.expect.that_collection(mnemonics).contains_exactly(["ThriftPyValidate"])
+    env.expect.that_target(target).output_group("_validation").contains_exactly([
+        "tests/python/_py_thrift/test_bridge_zero_copy_and_validation_only_lib.py.validated",
+        "tests/python/_py_thrift_py/test_bridge_zero_copy_and_validation_only_thrift.include_paths",
+    ])
+
+def _test_pyi_bridge_no_output_group_and_empty_runfiles(name):
+    util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
+    _py_lib_pyi_srcs_pyi_deps(
+        name = name + "_lib",
+        thrift = name + "_thrift",
+        tags = ["manual"],
+    )
+    analysis_test(
+        name = name,
+        impl = _test_pyi_bridge_no_output_group_and_empty_runfiles_impl,
         target = "_" + name + "_lib_pyi",
         config_settings = {"//command_line_option:extra_toolchains": _DUAL_TOOLCHAINS},
     )
 
-def _test_pyi_stage_no_output_group_and_empty_runfiles_impl(env, target):
+def _test_pyi_bridge_no_output_group_and_empty_runfiles_impl(env, target):
     env.expect.that_collection([f.short_path for f in target[DefaultInfo].files.to_list()]).contains_exactly([
-        "tests/python/_py_thrift/test_pyi_stage_no_output_group_and_empty_runfiles_lib/pyi",
+        "tests/python/_py_thrift_py/test_pyi_bridge_no_output_group_and_empty_runfiles_thrift/pyi",
     ])
     env.expect.that_collection(target[DefaultInfo].default_runfiles.files.to_list()).has_size(0)
     env.expect.that_collection([
@@ -341,29 +415,37 @@ def _test_pyi_stage_no_output_group_and_empty_runfiles_impl(env, target):
         for g in dir(target[OutputGroupInfo])
         if g not in ("to_json", "to_proto") and not g.startswith("_")
     ]).contains_exactly([])
-    action = env.expect.that_target(target).action_named("ThriftPyiStage")
-    env.expect.that_str(action.actual.argv[1]).equals("pyi")
+    mnemonics = [a.mnemonic for a in target.actions]
+    env.expect.that_collection(mnemonics).contains_exactly([])
 
 _DiamondProbeInfo = provider(
-    doc = "Captures transitive generated_sources from two stage targets sharing a common thrift_library.",
+    doc = "Captures transitive generated and staged sources from two bridges sharing a common thrift_library.",
     fields = {
         "left_sources": "list[str]",
         "right_sources": "list[str]",
         "common_gen_count": "int",
+        "common_stage_count": "int",
     },
 )
 
 def _diamond_probe_impl(ctx):
-    left = ctx.attr.left[PyThriftInfo].generated_sources.to_list()
-    right = ctx.attr.right[PyThriftInfo].generated_sources.to_list()
-    unique_common = {}
-    for f in left + right:
+    left_gen = ctx.attr.left[PyThriftInfo].generated_sources.to_list()
+    right_gen = ctx.attr.right[PyThriftInfo].generated_sources.to_list()
+    left_staged = ctx.attr.left[PyThriftInfo].staged_sources.to_list()
+    right_staged = ctx.attr.right[PyThriftInfo].staged_sources.to_list()
+    unique_common_gen = {}
+    for f in left_gen + right_gen:
         if "diamond_common" in f.path:
-            unique_common[f.path] = True
+            unique_common_gen[f.path] = True
+    unique_common_stage = {}
+    for f in left_staged + right_staged:
+        if "diamond_common" in f.path:
+            unique_common_stage[f.path] = True
     return [_DiamondProbeInfo(
-        left_sources = [f.short_path for f in left],
-        right_sources = [f.short_path for f in right],
-        common_gen_count = len(unique_common),
+        left_sources = [f.short_path for f in left_gen],
+        right_sources = [f.short_path for f in right_gen],
+        common_gen_count = len(unique_common_gen),
+        common_stage_count = len(unique_common_stage),
     )]
 
 _diamond_probe = rule(
@@ -375,7 +457,7 @@ _diamond_probe = rule(
     provides = [_DiamondProbeInfo],
 )
 
-def _test_diamond_single_codegen(name):
+def _test_diamond_single_codegen_and_stage(name):
     util.helper_target(thrift_library, name = name + "_diamond_common", srcs = ["dep.thrift"])
     util.helper_target(
         thrift_library,
@@ -389,8 +471,19 @@ def _test_diamond_single_codegen(name):
         srcs = ["dup/b/same.thrift"],
         deps = [name + "_diamond_common"],
     )
-    _py_lib_pyi_srcs_pyi_deps(name = name + "_left", deps = [name + "_left_thrift"], tags = ["manual"])
-    _py_lib_pyi_srcs_pyi_deps(name = name + "_right", deps = [name + "_right_thrift"], tags = ["manual"])
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_common", thrift = name + "_diamond_common", tags = ["manual"])
+    _py_lib_pyi_srcs_pyi_deps(
+        name = name + "_left",
+        thrift = name + "_left_thrift",
+        deps = [name + "_common"],
+        tags = ["manual"],
+    )
+    _py_lib_pyi_srcs_pyi_deps(
+        name = name + "_right",
+        thrift = name + "_right_thrift",
+        deps = [name + "_common"],
+        tags = ["manual"],
+    )
     util.helper_target(
         _diamond_probe,
         name = name + "_subject",
@@ -399,21 +492,22 @@ def _test_diamond_single_codegen(name):
     )
     analysis_test(
         name = name,
-        impl = _test_diamond_single_codegen_impl,
+        impl = _test_diamond_single_codegen_and_stage_impl,
         target = name + "_subject",
         config_settings = {"//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS},
     )
 
-def _test_diamond_single_codegen_impl(env, target):
+def _test_diamond_single_codegen_and_stage_impl(env, target):
     info = target[_DiamondProbeInfo]
     env.expect.that_int(info.common_gen_count).equals(1)
-    common_tree = "tests/python/_py_thrift_py/test_diamond_single_codegen_diamond_common/tests/python/dep/py"
+    env.expect.that_int(info.common_stage_count).equals(1)
+    common_tree = "tests/python/_py_thrift_py/test_diamond_single_codegen_and_stage_diamond_common/gen/tests/python/dep/py"
     env.expect.that_collection(info.left_sources).contains(common_tree)
     env.expect.that_collection(info.right_sources).contains(common_tree)
 
 def _test_mismatched_toolchain_type(name):
     util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
-    _py_lib_mismatched(name = name + "_lib", deps = [name + "_thrift"], tags = ["manual"])
+    _py_lib_mismatched_toolchain(name = name + "_lib", thrift = name + "_thrift", tags = ["manual"])
     analysis_test(
         name = name,
         impl = _test_mismatched_toolchain_type_impl,
@@ -428,11 +522,53 @@ def _test_mismatched_toolchain_type(name):
 
 def _test_mismatched_toolchain_type_impl(env, target):
     env.expect.that_target(target).failures().contains_predicate(
-        matching.str_matches("*pass the same py_thrift_toolchain_type to py_thrift_aspect and py_thrift_stage_rule*"),
+        matching.str_matches("*pass the same py_thrift_toolchain_type to py_thrift_aspect and py_thrift_sources_rule*"),
+    )
+
+def _test_mismatched_aspect_name(name):
+    util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
+    _py_lib_mismatched_aspect_name(name = name + "_lib", thrift = name + "_thrift", tags = ["manual"])
+    analysis_test(
+        name = name,
+        impl = _test_mismatched_aspect_name_impl,
+        target = "_" + name + "_lib_py",
+        config_settings = {
+            "//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS + [
+                str(Label("//tests/python:alt_py_thrift_toolchain")),
+            ],
+        },
+        expect_failure = True,
+    )
+
+def _test_mismatched_aspect_name_impl(env, target):
+    env.expect.that_target(target).failures().contains_predicate(
+        matching.str_matches("*does not match aspect variant*"),
+    )
+
+def _test_alias_thrift_fails(name):
+    util.helper_target(thrift_library, name = name + "_real", srcs = ["default.thrift"])
+    util.helper_target(native.alias, name = name + "_alias", actual = name + "_real")
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_lib", thrift = name + "_alias", tags = ["manual"])
+    analysis_test(
+        name = name,
+        impl = _test_alias_thrift_fails_impl,
+        target = "_" + name + "_lib_py",
+        config_settings = {"//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS},
+        expect_failure = True,
+    )
+
+def _test_alias_thrift_fails_impl(env, target):
+    env.expect.that_target(target).failures().contains_predicate(
+        matching.str_matches("*resolved to*via alias*"),
     )
 
 def _bad_provider_impl(ctx):
-    return [PyThriftInfo(generated_sources = [], generated_stubs = depset())]
+    return [PyThriftInfo(
+        generated_sources = [],
+        generated_stubs = depset(),
+        staged_sources = depset(),
+        staged_stubs = depset(),
+    )]
 
 _bad_provider_rule = rule(implementation = _bad_provider_impl)
 
@@ -525,9 +661,13 @@ def py_thrift_test_suite(name):
             _test_matrix_srcs_pyi_deps,
             _test_matrix_pyi_srcs_type_deps,
             _test_matrix_minimal_inline,
-            _test_pyi_stage_no_output_group_and_empty_runfiles,
-            _test_diamond_single_codegen,
+            _test_cross_package_zero_copy_imports,
+            _test_bridge_zero_copy_and_validation_only,
+            _test_pyi_bridge_no_output_group_and_empty_runfiles,
+            _test_diamond_single_codegen_and_stage,
             _test_mismatched_toolchain_type,
+            _test_mismatched_aspect_name,
+            _test_alias_thrift_fails,
             _test_provider_rejects_list,
             _test_aspect_name_errors,
             _test_include_path_validation,

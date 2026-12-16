@@ -4,10 +4,10 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_thrift_python//:defs.bzl", "py_thrift_library")
 load(
     ":bindings.bzl",
-    "all_init_py_thrift_library",
+    "empty_init_py_thrift_library",
     "inline_synth_py_thrift_library",
     "layer1_py_thrift_library",
-    "synth_all_init_py_thrift_library",
+    "synth_empty_init_py_thrift_library",
     "synth_py_thrift_library",
 )
 load(":pyi_provider_test.bzl", "pyi_provider_test_suite")
@@ -26,12 +26,14 @@ py_library(
 
 py_thrift_library(
     name = "alpha_py",
-    deps = ["@py_common//schemas/alpha"],
+    thrift = "//schemas:alpha",
+    deps = ["//schemas:common_py"],
 )
 
 layer1_py_thrift_library(
     name = "beta_py",
-    deps = ["@py_common//schemas/beta"],
+    thrift = "//schemas:beta",
+    deps = ["//schemas:common_py"],
 )
 
 py_test(
@@ -57,13 +59,26 @@ py_test(
 )
 
 py_thrift_library(
+    name = "external_common_py",
+    thrift = "@py_common//schemas/common",
+)
+
+py_test(
+    name = "external_repo_fallback_test",
+    srcs = ["@py_common//tests:test_external_fallback.py"],
+    legacy_create_init = False,
+    main = "@py_common//tests:test_external_fallback.py",
+    deps = [":external_common_py"],
+)
+
+py_thrift_library(
     name = "dup_a_py",
-    deps = ["@py_common//schemas/collision_a:dup"],
+    thrift = "//schemas:dup_a",
 )
 
 py_thrift_library(
     name = "dup_b_py",
-    deps = ["@py_common//schemas/collision_b:dup"],
+    thrift = "//schemas:dup_b",
 )
 
 py_test(
@@ -78,22 +93,29 @@ py_test(
 )
 
 py_thrift_library(
-    name = "intra_tree_collision",
+    name = "cross_tree_collision_validated",
     tags = ["manual"],
+    thrift = "//schemas:common",
     deps = [
-        "@py_common//schemas/collision_a:dup",
-        "@py_common//schemas/collision_b:dup",
+        ":dup_a_py",
+        ":dup_b_py",
     ],
+)
+
+py_thrift_library(
+    name = "missing_dep_py",
+    tags = ["manual"],
+    thrift = "//schemas:alpha",
 )
 
 synth_py_thrift_library(
     name = "stub_demo_py",
-    deps = ["@py_common//schemas/stubs:greeting"],
+    thrift = "//schemas:greeting",
 )
 
-synth_all_init_py_thrift_library(
-    name = "stub_demo_all_init_py",
-    deps = ["@py_common//schemas/stubs:greeting"],
+synth_empty_init_py_thrift_library(
+    name = "stub_demo_empty_init_py",
+    thrift = "//schemas:greeting",
 )
 
 py_test(
@@ -106,7 +128,7 @@ py_test(
 
 inline_synth_py_thrift_library(
     name = "inline_stub_demo_py",
-    deps = ["@py_common//schemas/stubs:greeting"],
+    thrift = "//schemas:greeting",
 )
 
 py_test(
@@ -120,8 +142,35 @@ py_test(
 pyi_provider_test_suite(name = "pyi_provider_tests")
 
 py_thrift_library(
+    name = "parent_py",
+    thrift = "//schemas:parent",
+)
+
+py_test(
+    name = "parent_child_default_all_init_test",
+    srcs = ["@py_common//tests:test_parent_child_all_init.py"],
+    legacy_create_init = False,
+    main = "@py_common//tests:test_parent_child_all_init.py",
+    deps = [
+        ":alpha_py",
+        ":parent_py",
+    ],
+)
+
+empty_init_py_thrift_library(
+    name = "common_empty_py",
+    thrift = "//schemas:common",
+)
+
+empty_init_py_thrift_library(
+    name = "alpha_empty_py",
+    thrift = "//schemas:alpha",
+    deps = [":common_empty_py"],
+)
+
+empty_init_py_thrift_library(
     name = "parent_empty_py",
-    deps = ["@py_common//schemas/parent"],
+    thrift = "//schemas:parent",
 )
 
 py_test(
@@ -130,28 +179,7 @@ py_test(
     legacy_create_init = False,
     main = "@py_common//tests:test_parent_shadows_child_empty_init.py",
     deps = [
-        ":alpha_py",
+        ":alpha_empty_py",
         ":parent_empty_py",
-    ],
-)
-
-all_init_py_thrift_library(
-    name = "parent_all_py",
-    deps = ["@py_common//schemas/parent"],
-)
-
-all_init_py_thrift_library(
-    name = "alpha_all_py",
-    deps = ["@py_common//schemas/alpha"],
-)
-
-py_test(
-    name = "parent_child_all_init_test",
-    srcs = ["@py_common//tests:test_parent_child_all_init.py"],
-    legacy_create_init = False,
-    main = "@py_common//tests:test_parent_child_all_init.py",
-    deps = [
-        ":alpha_all_py",
-        ":parent_all_py",
     ],
 )

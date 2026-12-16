@@ -10,11 +10,36 @@ _DEFAULT_ASPECT_NAME = "py"
 _ASPECT_NAME_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789_"
 
 _PyThriftMetaInfo = provider(
-    doc = "Internal metadata carried by the Python thrift aspect for staging and toolchain checks.",
+    doc = "Internal per-node staging outputs and metadata carried by the Python thrift aspect.",
     fields = {
-        "source_trees": "depset[tuple[File, str]]: (generated source directory, owning thrift_library label).",
-        "stub_trees": "depset[tuple[File, str]]: (generated stub directory, owning thrift_library label).",
+        "aspect_name": "str: aspect variant name used to build output paths.",
+        "direct_label": "Label: canonical label of the thrift_library target visited by the aspect.",
+        "direct_py_tree": "File: staged .py directory for this thrift_library only.",
+        "direct_py_manifest": "File: sorted module path manifest for direct_py_tree.",
+        "direct_pyi_tree": "File: staged .pyi directory for this thrift_library only.",
+        "direct_pyi_manifest": "File: sorted module path manifest for direct_pyi_tree.",
+        "direct_inline_tree": "File: staged inline .py+.pyi directory for this thrift_library only.",
+        "direct_inline_manifest": "File: sorted module path manifest for direct_inline_tree.",
+        "transitive_nodes": "depset[str]: canonical labels of this thrift_library and its transitive thrift_library deps.",
         "py_thrift_toolchain_type": "Label: the Python thrift toolchain type resolved by the aspect.",
+    },
+)
+
+_PyThriftNodeInfo = provider(
+    doc = "Internal coverage and manifest metadata emitted by a py_thrift_library bridge target.",
+    fields = {
+        "nodes": "depset[str]: thrift_library labels covered by this py_thrift_library and its deps.",
+        "manifest_files": "depset[File]: runtime manifest files in the closure.",
+        "manifest_entries": "depset[tuple[File, str]]: (runtime manifest file, owning thrift_library label).",
+    },
+)
+
+_PyThriftDepInfo = provider(
+    doc = "Internal metadata propagated across py_library deps without referencing any Python ruleset provider.",
+    fields = {
+        "nodes": "depset[str]: thrift_library labels covered by reachable py_thrift_library targets.",
+        "manifest_files": "depset[File]: reachable runtime manifest files.",
+        "manifest_entries": "depset[tuple[File, str]]: reachable (runtime manifest file, owning label).",
     },
 )
 
@@ -29,7 +54,7 @@ _ThriftSourcesInfo = provider(
 def _pair_args(pair):
     return [pair[0], pair[1]]
 
-def _tree_owner_args(pair):
+def _file_owner_args(pair):
     return [pair[0].path, pair[1]]
 
 def aspect_name_error(name):
@@ -59,7 +84,7 @@ def _source_stem(info, src):
 
 def _run_compiler(ctx, thrift, info, generator, options, src, subdir, mnemonic, progress_label):
     stem = _source_stem(info, src)
-    out_tree = ctx.actions.declare_directory("%s/%s/%s/%s" % (_output_dir(ctx), ctx.label.name, stem, subdir))
+    out_tree = ctx.actions.declare_directory("%s/%s/gen/%s/%s" % (_output_dir(ctx), ctx.label.name, stem, subdir))
     args = ctx.actions.args()
     args.add_all(thrift.compiler_flags)
     args.add("--gen", "%s:%s" % (generator, ",".join(options)) if options else generator)
@@ -76,6 +101,32 @@ def _run_compiler(ctx, thrift, info, generator, options, src, subdir, mnemonic, 
         progress_message = "%s from %%{label} %s" % (progress_label, src.short_path),
     )
     return out_tree
+
+def _stage_direct(ctx, py_thrift, mode, raw_trees, owner, subdir, mnemonic, progress):
+    out_tree = ctx.actions.declare_directory("%s/%s/%s" % (_output_dir(ctx), ctx.label.name, subdir))
+    manifest = ctx.actions.declare_file("%s/%s/%s.manifest" % (_output_dir(ctx), ctx.label.name, subdir))
+
+    fixed_args = ctx.actions.args()
+    fixed_args.add("stage")
+    fixed_args.add(mode)
+    fixed_args.add(py_thrift.init_file_policy)
+    fixed_args.add(out_tree.path)
+    fixed_args.add(manifest)
+
+    param_args = ctx.actions.args()
+    param_args.use_param_file("%s", use_always = True)
+    param_args.set_param_file_format("multiline")
+    param_args.add_all([(tree, owner) for tree in raw_trees], map_each = _file_owner_args)
+
+    ctx.actions.run(
+        executable = py_thrift.stager,
+        arguments = [fixed_args, param_args],
+        inputs = raw_trees,
+        outputs = [out_tree, manifest],
+        mnemonic = mnemonic,
+        progress_message = progress,
+    )
+    return out_tree, manifest
 
 def _thrift_deps(target, ctx):
     deps = getattr(ctx.rule.attr, "deps", [])
@@ -152,26 +203,62 @@ def _py_thrift_aspect_impl(target, ctx):
             )
             direct_stub_trees.append(pyi_tree)
 
+    direct_py_tree, direct_py_manifest = _stage_direct(
+        ctx,
+        py_thrift,
+        "py",
+        direct_source_trees,
+        owner,
+        "py",
+        "ThriftPyStage",
+        "Staging Python sources for %{label}",
+    )
+    pyi_stage_inputs = direct_stub_trees if py_thrift.pyi_generator else direct_source_trees
+    direct_pyi_tree, direct_pyi_manifest = _stage_direct(
+        ctx,
+        py_thrift,
+        "pyi",
+        pyi_stage_inputs,
+        owner,
+        "pyi",
+        "ThriftPyiStage",
+        "Staging Python stubs for %{label}",
+    )
+    inline_stage_inputs = direct_source_trees + direct_stub_trees
+    direct_inline_tree, direct_inline_manifest = _stage_direct(
+        ctx,
+        py_thrift,
+        "inline",
+        inline_stage_inputs,
+        owner,
+        "inline",
+        "ThriftPyInlineStage",
+        "Staging Python sources and stubs for %{label}",
+    )
+
     generated_sources = depset(
         direct_source_trees,
         transitive = [dep[PyThriftInfo].generated_sources for dep in thrift_deps],
-    )
-    source_meta = depset(
-        [(tree, owner) for tree in direct_source_trees],
-        transitive = [dep[_PyThriftMetaInfo].source_trees for dep in thrift_deps],
     )
     if py_thrift.pyi_generator:
         generated_stubs = depset(
             direct_stub_trees,
             transitive = [dep[PyThriftInfo].generated_stubs for dep in thrift_deps],
         )
-        stub_meta = depset(
-            [(tree, owner) for tree in direct_stub_trees],
-            transitive = [dep[_PyThriftMetaInfo].stub_trees for dep in thrift_deps],
-        )
     else:
         generated_stubs = depset()
-        stub_meta = source_meta
+    staged_sources = depset(
+        [direct_py_tree],
+        transitive = [dep[PyThriftInfo].staged_sources for dep in thrift_deps],
+    )
+    staged_stubs = depset(
+        [direct_pyi_tree],
+        transitive = [dep[PyThriftInfo].staged_stubs for dep in thrift_deps],
+    )
+    transitive_nodes = depset(
+        [owner],
+        transitive = [dep[_PyThriftMetaInfo].transitive_nodes for dep in thrift_deps],
+    )
 
     sources = depset(
         [(src.path, owner) for src in info.direct_sources],
@@ -190,8 +277,15 @@ def _py_thrift_aspect_impl(target, ctx):
 
     return [
         _PyThriftMetaInfo(
-            source_trees = source_meta,
-            stub_trees = stub_meta,
+            aspect_name = ctx.attr._aspect_name,
+            direct_label = target.label,
+            direct_py_tree = direct_py_tree,
+            direct_py_manifest = direct_py_manifest,
+            direct_pyi_tree = direct_pyi_tree,
+            direct_pyi_manifest = direct_pyi_manifest,
+            direct_inline_tree = direct_inline_tree,
+            direct_inline_manifest = direct_inline_manifest,
+            transitive_nodes = transitive_nodes,
             py_thrift_toolchain_type = ctx.attr._py_thrift_toolchain_type.label,
         ),
         _ThriftSourcesInfo(
@@ -202,13 +296,15 @@ def _py_thrift_aspect_impl(target, ctx):
         PyThriftInfo(
             generated_sources = generated_sources,
             generated_stubs = generated_stubs,
+            staged_sources = staged_sources,
+            staged_stubs = staged_stubs,
         ),
     ]
 
 def _py_thrift_aspect(name, thrift_toolchain_type, py_thrift_toolchain_type):
     return aspect(
         implementation = _py_thrift_aspect_impl,
-        doc = "Generates Python sources (and optional .pyi stubs) once per thrift_library reachable through deps, returning PyThriftInfo.",
+        doc = "Generates and stages Python sources (and optional .pyi stubs) once per thrift_library reachable through deps, returning PyThriftInfo.",
         attr_aspects = ["deps"],
         attrs = {
             "_aspect_name": attr.string(default = name),
@@ -221,9 +317,9 @@ def _py_thrift_aspect(name, thrift_toolchain_type, py_thrift_toolchain_type):
     )
 
 def py_thrift_aspect(name, thrift_toolchain_type = _THRIFT_TOOLCHAIN, py_thrift_toolchain_type = _PY_THRIFT_TOOLCHAIN):
-    """Returns an aspect that generates Python code with the given toolchain types.
+    """Returns an aspect that generates and stages Python code with the given toolchain types.
 
-    Assign the result to a global in a .bzl file and pass it to make_py_thrift_library.
+    Assign the result to a global in a .bzl file and pass it to py_thrift_sources_rule.
     Each aspect variant writes to _py_thrift_<name> in each package so one build can use
     multiple thrift compilers or generator configurations without action collisions.
 
@@ -241,125 +337,234 @@ def py_thrift_aspect(name, thrift_toolchain_type = _THRIFT_TOOLCHAIN, py_thrift_
         fail(error)
     return _py_thrift_aspect(name, thrift_toolchain_type, py_thrift_toolchain_type)
 
-def _check_toolchain_type(ctx):
-    expected = ctx.attr._py_thrift_toolchain_type.label
-    for dep in ctx.attr.deps:
-        actual = dep[_PyThriftMetaInfo].py_thrift_toolchain_type
-        if actual != expected:
-            fail("%s was generated by an aspect for the py_thrift toolchain type %s, but this rule resolves %s: pass the same py_thrift_toolchain_type to py_thrift_aspect and py_thrift_stage_rule." % (dep.label, actual, expected))
+def _py_thrift_dep_aspect_impl(target, ctx):
+    nodes = []
+    manifest_files = []
+    manifest_entries = []
+    if _PyThriftNodeInfo in target:
+        info = target[_PyThriftNodeInfo]
+        nodes.append(info.nodes)
+        manifest_files.append(info.manifest_files)
+        manifest_entries.append(info.manifest_entries)
+    for attr_name in ("srcs", "deps"):
+        attr_val = getattr(ctx.rule.attr, attr_name, None)
+        if type(attr_val) != "list":
+            continue
+        for dep in attr_val:
+            if _PyThriftDepInfo in dep:
+                info = dep[_PyThriftDepInfo]
+                nodes.append(info.nodes)
+                manifest_files.append(info.manifest_files)
+                manifest_entries.append(info.manifest_entries)
+    return [_PyThriftDepInfo(
+        nodes = depset(transitive = nodes),
+        manifest_files = depset(transitive = manifest_files),
+        manifest_entries = depset(transitive = manifest_entries),
+    )]
 
-def _stage_impl(ctx):
-    _check_toolchain_type(ctx)
-    toolchain = ctx.toolchains[ctx.attr._py_thrift_toolchain_type.label]
-    if not toolchain:
-        fail("no toolchain of type %s matches the execution platforms of %s" % (ctx.attr._py_thrift_toolchain_type.label, ctx.label))
-    py_thrift = toolchain.py_thrift
+_py_thrift_dep_aspect = aspect(
+    implementation = _py_thrift_dep_aspect_impl,
+    attr_aspects = ["srcs", "deps"],
+)
 
-    mode = ctx.attr.mode
-    subdir = "pyi" if mode == "pyi" else "py"
-    out_tree = ctx.actions.declare_directory("_py_thrift/%s/%s" % (ctx.attr.library_name, subdir))
-
-    generated_sources = depset(transitive = [dep[PyThriftInfo].generated_sources for dep in ctx.attr.deps])
-    generated_stubs = depset(transitive = [dep[PyThriftInfo].generated_stubs for dep in ctx.attr.deps])
-
-    if mode == "py":
-        tree_meta = depset(transitive = [dep[_PyThriftMetaInfo].source_trees for dep in ctx.attr.deps])
-        inputs = generated_sources
-        mnemonic = "ThriftPyStage"
-        progress = "Staging Python sources for %{label}"
-    elif mode == "pyi":
-        tree_meta = depset(transitive = [dep[_PyThriftMetaInfo].stub_trees for dep in ctx.attr.deps])
-        inputs = generated_stubs if py_thrift.pyi_generator else generated_sources
-        mnemonic = "ThriftPyiStage"
-        progress = "Staging Python stubs for %{label}"
-    else:
-        tree_meta = depset(transitive = [dep[_PyThriftMetaInfo].source_trees for dep in ctx.attr.deps] + [dep[_PyThriftMetaInfo].stub_trees for dep in ctx.attr.deps])
-        inputs = depset(transitive = [generated_sources, generated_stubs])
-        mnemonic = "ThriftPyStage"
-        progress = "Staging Python sources and stubs for %{label}"
-
+def _validate_closure(ctx, stager, subject, required_nodes, provided_nodes, manifest_files, manifest_entries, output_path):
+    output = ctx.actions.declare_file(output_path)
     fixed_args = ctx.actions.args()
-    fixed_args.add(mode)
-    fixed_args.add(py_thrift.init_file_policy)
-    fixed_args.add(out_tree.path)
+    fixed_args.add("validate")
+    fixed_args.add(output)
 
     param_args = ctx.actions.args()
     param_args.use_param_file("%s", use_always = True)
     param_args.set_param_file_format("multiline")
-    param_args.add_all(tree_meta, map_each = _tree_owner_args)
+    param_args.add("--subject", subject)
+    param_args.add("--required")
+    param_args.add_all(required_nodes)
+    param_args.add("--provided")
+    param_args.add_all(provided_nodes)
+    param_args.add("--manifests")
+    param_args.add_all(manifest_entries, map_each = _file_owner_args)
 
     ctx.actions.run(
-        executable = py_thrift.stager,
+        executable = stager,
         arguments = [fixed_args, param_args],
-        inputs = inputs,
-        outputs = [out_tree],
-        mnemonic = mnemonic,
-        progress_message = progress,
+        inputs = manifest_files,
+        outputs = [output],
+        mnemonic = "ThriftPyValidate",
+        progress_message = "Validating Python thrift closure of %{label}",
     )
+    return output
 
-    py_thrift_info = PyThriftInfo(
-        generated_sources = generated_sources,
-        generated_stubs = generated_stubs,
-    )
+def _sources_impl(ctx):
+    thrift_target = ctx.attr.thrift
+    meta = thrift_target[_PyThriftMetaInfo]
+    expected_toolchain = ctx.attr._py_thrift_toolchain_type.label
+    if meta.py_thrift_toolchain_type != expected_toolchain:
+        fail("%s was generated by an aspect for the py_thrift toolchain type %s, but this rule resolves %s: pass the same py_thrift_toolchain_type to py_thrift_aspect and py_thrift_sources_rule." % (
+            thrift_target.label,
+            meta.py_thrift_toolchain_type,
+            expected_toolchain,
+        ))
+    if meta.aspect_name != ctx.attr.aspect_name:
+        fail("py_thrift_library(%r): aspect_name %r does not match aspect variant %r; pass aspect_name = %r to make_py_thrift_library." % (
+            ctx.attr.library_name,
+            ctx.attr.aspect_name,
+            meta.aspect_name,
+            meta.aspect_name,
+        ))
+
+    if not ctx.attr.copy_direct:
+        if (
+            meta.direct_label.repo_name != ctx.label.repo_name or
+            meta.direct_label.package != ctx.attr.expected_thrift_package or
+            meta.direct_label.name != ctx.attr.expected_thrift_name
+        ):
+            fail("py_thrift_library(%r): thrift label %s resolved to %s (for example via alias); pass %s directly so imports resolve without copying." % (
+                ctx.attr.library_name,
+                ctx.attr.expected_thrift_raw,
+                meta.direct_label,
+                meta.direct_label,
+            ))
+
+    toolchain = ctx.toolchains[expected_toolchain]
+    if not toolchain:
+        fail("no toolchain of type %s matches the execution platforms of %s" % (expected_toolchain, ctx.label))
+    py_thrift = toolchain.py_thrift
+
+    mode = ctx.attr.mode
+    if mode == "py":
+        direct_tree = meta.direct_py_tree
+        subdir = "py"
+        copy_mnemonic = "ThriftPyCopyDirect"
+    elif mode == "pyi":
+        direct_tree = meta.direct_pyi_tree
+        subdir = "pyi"
+        copy_mnemonic = "ThriftPyiCopyDirect"
+    else:
+        direct_tree = meta.direct_inline_tree
+        subdir = "inline"
+        copy_mnemonic = "ThriftPyCopyDirect"
+
+    if ctx.attr.copy_direct:
+        out_tree = ctx.actions.declare_directory("_py_thrift/%s/%s" % (ctx.attr.library_name, subdir))
+        copy_args = ctx.actions.args()
+        copy_args.add("copy")
+        copy_args.add(direct_tree.path)
+        copy_args.add(out_tree.path)
+        ctx.actions.run(
+            executable = py_thrift.stager,
+            arguments = [copy_args],
+            inputs = [direct_tree],
+            outputs = [out_tree],
+            mnemonic = copy_mnemonic,
+            progress_message = "Copying direct Python thrift tree for %{label}",
+        )
+    else:
+        out_tree = direct_tree
 
     if mode == "pyi":
         return [
             DefaultInfo(files = depset([out_tree])),
-            py_thrift_info,
+            thrift_target[PyThriftInfo],
         ]
 
-    providers = [
+    owner = str(meta.direct_label)
+    dep_infos = [dep[_PyThriftDepInfo] for dep in ctx.attr.py_deps]
+    provided_nodes = depset(
+        [owner],
+        transitive = [info.nodes for info in dep_infos],
+    )
+    direct_manifest = meta.direct_inline_manifest if mode == "inline" else meta.direct_py_manifest
+    manifest_files = depset(
+        [direct_manifest],
+        transitive = [info.manifest_files for info in dep_infos],
+    )
+    manifest_entries = depset(
+        [(direct_manifest, owner)],
+        transitive = [info.manifest_entries for info in dep_infos],
+    )
+
+    subject = str(ctx.label.same_package_label(ctx.attr.library_name))
+    validation = _validate_closure(
+        ctx,
+        py_thrift.stager,
+        subject,
+        meta.transitive_nodes,
+        provided_nodes,
+        manifest_files,
+        manifest_entries,
+        "_py_thrift/%s.py.validated" % ctx.attr.library_name,
+    )
+    return [
         DefaultInfo(
             files = depset([out_tree]),
             runfiles = ctx.runfiles(files = [out_tree]),
         ),
-        py_thrift_info,
+        OutputGroupInfo(_validation = depset([validation])),
+        _PyThriftNodeInfo(
+            nodes = provided_nodes,
+            manifest_files = manifest_files,
+            manifest_entries = manifest_entries,
+        ),
+        thrift_target[PyThriftInfo],
     ]
-    if len(ctx.attr.deps) > 1:
-        validation = _validate_include_paths(
-            ctx,
-            py_thrift.include_path_validator,
-            depset(transitive = [dep[_ThriftSourcesInfo].include_roots for dep in ctx.attr.deps]),
-            depset(transitive = [dep[_ThriftSourcesInfo].sources for dep in ctx.attr.deps]),
-            "_py_thrift/%s.include_paths" % ctx.attr.library_name,
-        )
-        providers.append(OutputGroupInfo(_validation = depset([validation])))
-    return providers
 
-def py_thrift_stage_rule(aspect, py_thrift_toolchain_type):
-    """Returns a staging rule that stages Python sources or stubs produced by aspect.
+def py_thrift_sources_rule(aspect, py_thrift_toolchain_type):
+    """Returns a bridge rule that exposes one thrift_library's per-node staged Python tree.
 
-    Assign the result to a global in a .bzl file and pass it as stage_rule to
-    make_py_thrift_library when using a custom py_thrift_aspect variant.
+    Assign the result to a global in a .bzl file and pass it as sources_rule (with the matching
+    aspect_name) to make_py_thrift_library when using a custom py_thrift_aspect variant.
 
     Args:
         aspect: an aspect from py_thrift_aspect.
         py_thrift_toolchain_type: the py_thrift_toolchain_type passed to py_thrift_aspect,
-            as a Label. The rule checks in analysis that each dep was visited by an aspect
-            using the same toolchain type.
+            as a Label. The rule checks in analysis that thrift was visited by an aspect using
+            the same toolchain type.
 
     Returns:
         A rule.
     """
     return rule(
-        implementation = _stage_impl,
-        doc = "Stages generated Python sources or .pyi stubs from thrift_library deps into a single directory artifact.",
+        implementation = _sources_impl,
+        doc = "Exposes one thrift_library's per-node staged Python sources or .pyi stubs and validates dependency coverage and cross-tree collisions.",
         attrs = {
             "library_name": attr.string(
                 mandatory = True,
-                doc = "Name of the enclosing py_thrift_library, used to place the staged directory at _py_thrift/<library_name>/<py|pyi>.",
+                doc = "Name of the enclosing py_thrift_library target.",
             ),
             "mode": attr.string(
                 default = "py",
                 values = ["py", "pyi", "inline"],
-                doc = "Which generated files to stage: py (.py only), pyi (.pyi only), or inline (.py and .pyi together).",
+                doc = "Which per-node staged tree to expose: py (.py only), pyi (.pyi only), or inline (.py and .pyi together).",
             ),
-            "deps": attr.label_list(
+            "aspect_name": attr.string(
+                default = _DEFAULT_ASPECT_NAME,
+                doc = "Variant name of the py_thrift_aspect, verified in analysis.",
+            ),
+            "thrift": attr.label(
                 providers = [ThriftInfo],
                 aspects = [aspect],
                 mandatory = True,
-                allow_empty = False,
-                doc = "The thrift_library targets whose generated Python files are staged.",
+                doc = "The thrift_library target wrapped by this py_thrift_library.",
+            ),
+            "py_deps": attr.label_list(
+                aspects = [_py_thrift_dep_aspect],
+                doc = "The py_thrift_library or py_library deps of the enclosing py_thrift_library, inspected for coverage and cross-tree collision validation.",
+            ),
+            "copy_direct": attr.bool(
+                default = False,
+                doc = "When true (external-repo thrift_library fallback), copies only this node's direct staged tree into the local package.",
+            ),
+            "expected_thrift_package": attr.string(
+                default = "",
+                doc = "Package of thrift computed at loading time for alias mismatch detection.",
+            ),
+            "expected_thrift_name": attr.string(
+                default = "",
+                doc = "Target name of thrift computed at loading time for alias mismatch detection.",
+            ),
+            "expected_thrift_raw": attr.string(
+                default = "",
+                doc = "Original thrift label string passed to py_thrift_library, for diagnostics.",
             ),
             "_py_thrift_toolchain_type": attr.label(default = py_thrift_toolchain_type),
         },
@@ -369,36 +574,65 @@ def py_thrift_stage_rule(aspect, py_thrift_toolchain_type):
 
 default_py_thrift_aspect = _py_thrift_aspect(_DEFAULT_ASPECT_NAME, _THRIFT_TOOLCHAIN, _PY_THRIFT_TOOLCHAIN)
 
-default_py_thrift_stage = py_thrift_stage_rule(default_py_thrift_aspect, _PY_THRIFT_TOOLCHAIN)
+default_py_thrift_sources = py_thrift_sources_rule(default_py_thrift_aspect, _PY_THRIFT_TOOLCHAIN)
+
+def _same_repo_import_path(cur_pkg, thrift_pkg, aspect_name, thrift_name, subdir):
+    tree_rel = paths.join(thrift_pkg, "_py_thrift_" + aspect_name, thrift_name, subdir)
+    if thrift_pkg == cur_pkg:
+        return "_py_thrift_%s/%s/%s" % (aspect_name, thrift_name, subdir)
+    if not cur_pkg:
+        return tree_rel
+    up = "/".join([".."] * len(cur_pkg.split("/")))
+    return up + "/" + tree_rel
+
+def _dedup_deps(deps, runtime_deps):
+    result = list(deps)
+    seen = {}
+    for dep in result:
+        seen[str(native.package_relative_label(dep))] = True
+    for rt in runtime_deps:
+        key = str(native.package_relative_label(rt))
+        if key not in seen:
+            seen[key] = True
+            result.append(rt)
+    return result
 
 def make_py_thrift_library(
         *,
         py_library,
-        stage_rule = default_py_thrift_stage,
+        sources_rule = default_py_thrift_sources,
+        aspect_name = _DEFAULT_ASPECT_NAME,
         runtime = [],
         pyi_srcs_attr = "pyi_srcs",
         type_deps_attr = "pyi_deps"):
     """Returns a py_thrift_library macro bound to the caller's py_library rule.
 
-    Thrift compilation runs once per thrift_library via the aspect attached to stage_rule,
-    and the staged directory artifact(s) are handed to py_library via DefaultInfo without
-    referencing any Python ruleset provider or using OutputGroupInfo for .pyi stubs.
+    Each py_thrift_library wraps one thrift_library 1:1 and mirrors its dependencies through deps
+    (analogous to py_proto_library / go_proto_library). Thrift code generation and per-node staging
+    run once per thrift_library inside py_thrift_aspect. For thrift_library targets in the same
+    repository, py_thrift_library forwards the aspect's staged directory directly with zero copies
+    and sets imports to that directory; the consumer's py_library composes transitive trees and
+    type-checking stubs through deps without rules_thrift referencing any Python ruleset provider.
 
-    When type_deps_attr is set (default "pyi_deps"; also supports "type_deps" or any other
-    type-only dependency attribute name), .py runtime sources and .pyi type stubs are staged
-    into separate directories (_py_thrift/<name>/py and _py_thrift/<name>/pyi). The stub tree
-    is wrapped in a private py_library using pyi_srcs_attr and attached to the main py_library
-    via type_deps_attr so type checkers see the stub import root while runtime sys.path and
-    runfiles stay free of .pyi files.
+    When wrapping a thrift_library from an external repository that does not define its own
+    py_thrift_library, the bridge falls back to an O(1) copy of only that single direct node's
+    staged tree into the local package so imports stay within the workspace root.
 
-    When type_deps_attr is None, .py and .pyi files are staged together in one PEP 561 inline
-    tree passed to py_library(srcs = ...). This works with any minimal custom py_library that
-    accepts (name, srcs, imports, deps, data), at the cost of including .pyi files in runtime
-    runfiles.
+    A _validation action (ThriftPyValidate) reads per-node module manifests across deps to fail the
+    build on cross-tree module collisions or missing py_thrift_library deps.
+
+    When type_deps_attr is set (default "pyi_deps"; also supports "type_deps"), .py runtime sources
+    and .pyi type stubs are staged into separate per-node directories. The stub tree is wrapped in
+    a private py_library using pyi_srcs_attr and attached via type_deps_attr so type checkers see
+    the stub import root while runtime sys.path and runfiles stay free of .pyi files.
+
+    When type_deps_attr is None, .py and .pyi files are staged together in one PEP 561 inline tree
+    passed to py_library(srcs = ...).
 
     Args:
         py_library: the consumer's py_library rule or macro.
-        stage_rule: a staging rule from py_thrift_stage_rule (defaults to default_py_thrift_stage).
+        sources_rule: a bridge rule from py_thrift_sources_rule (defaults to default_py_thrift_sources).
+        aspect_name: variant name of the py_thrift_aspect bound to sources_rule (defaults to "py").
         runtime: list of Python runtime library targets passed to py_library(deps = ...).
         pyi_srcs_attr: attribute name on the private stub py_library that receives the staged
             .pyi tree (for example "pyi_srcs" or "srcs"). Ignored when type_deps_attr is None.
@@ -406,8 +640,12 @@ def make_py_thrift_library(
             (for example "pyi_deps" or "type_deps"), or None for PEP 561 inline staging in srcs.
 
     Returns:
-        A py_thrift_library(name, deps, data = [], visibility = None, tags = [], **kwargs) macro.
+        A py_thrift_library(name, thrift, deps = [], data = [], visibility = None, tags = [], **kwargs) macro.
     """
+    if aspect_name != _DEFAULT_ASPECT_NAME:
+        error = aspect_name_error(aspect_name)
+        if error:
+            fail("make_py_thrift_library: " + error)
     if type_deps_attr != None:
         if type(type_deps_attr) != "string" or not type_deps_attr:
             fail("make_py_thrift_library: type_deps_attr must be a non-empty string or None, got %r" % (type_deps_attr,))
@@ -426,12 +664,17 @@ def make_py_thrift_library(
         reserved[type_deps_attr] = True
         reserved[pyi_srcs_attr] = True
 
-    def py_thrift_library(name, deps, data = [], visibility = None, tags = [], **kwargs):
-        if not deps:
-            fail("py_thrift_library(%r): deps must be a non-empty list of thrift_library targets" % name)
+    def py_thrift_library(name, thrift, deps = [], data = [], visibility = None, tags = [], **kwargs):
+        if not thrift or type(thrift) not in ("string", "Label"):
+            fail("py_thrift_library(%r): thrift must be a single thrift_library label" % name)
         for key in kwargs:
             if key in reserved:
                 fail("py_thrift_library(%r): attribute %r is managed by py_thrift_library" % (name, key))
+
+        current_label = native.package_relative_label(":" + name)
+        thrift_label = native.package_relative_label(thrift)
+        same_repo = thrift_label.repo_name == current_label.repo_name
+        copy_direct = not same_repo
 
         helper_kwargs = {}
         if "testonly" in kwargs:
@@ -439,33 +682,47 @@ def make_py_thrift_library(
         if "target_compatible_with" in kwargs:
             helper_kwargs["target_compatible_with"] = kwargs["target_compatible_with"]
 
-        py_stage_name = "_" + name + "_py"
+        bridge_common = dict(
+            library_name = name,
+            aspect_name = aspect_name,
+            thrift = thrift,
+            py_deps = deps,
+            copy_direct = copy_direct,
+            expected_thrift_package = thrift_label.package,
+            expected_thrift_name = thrift_label.name,
+            expected_thrift_raw = str(thrift),
+            tags = tags,
+            visibility = ["//visibility:private"],
+            **helper_kwargs
+        )
+        combined_deps = _dedup_deps(deps, runtime_deps)
+
+        py_sources_name = "_" + name + "_py"
         if type_deps_attr != None:
-            pyi_stage_name = "_" + name + "_pyi"
+            pyi_sources_name = "_" + name + "_pyi"
             pyi_lib_name = "_" + name + "_pyi_lib"
-            stage_rule(
-                name = py_stage_name,
-                library_name = name,
+            if same_repo:
+                py_import = _same_repo_import_path(current_label.package, thrift_label.package, aspect_name, thrift_label.name, "py")
+                pyi_import = _same_repo_import_path(current_label.package, thrift_label.package, aspect_name, thrift_label.name, "pyi")
+            else:
+                py_import = "_py_thrift/" + name + "/py"
+                pyi_import = "_py_thrift/" + name + "/pyi"
+
+            sources_rule(
+                name = py_sources_name,
                 mode = "py",
-                deps = deps,
-                tags = tags,
-                visibility = ["//visibility:private"],
-                **helper_kwargs
+                **bridge_common
             )
-            stage_rule(
-                name = pyi_stage_name,
-                library_name = name,
+            sources_rule(
+                name = pyi_sources_name,
                 mode = "pyi",
-                deps = deps,
-                tags = tags,
-                visibility = ["//visibility:private"],
-                **helper_kwargs
+                **bridge_common
             )
             pyi_lib_kwargs = dict(helper_kwargs)
-            pyi_lib_kwargs[pyi_srcs_attr] = [":" + pyi_stage_name]
+            pyi_lib_kwargs[pyi_srcs_attr] = [":" + pyi_sources_name]
             py_library(
                 name = pyi_lib_name,
-                imports = ["_py_thrift/" + name + "/pyi"],
+                imports = [pyi_import],
                 tags = tags,
                 visibility = ["//visibility:private"],
                 **pyi_lib_kwargs
@@ -474,29 +731,30 @@ def make_py_thrift_library(
             lib_kwargs[type_deps_attr] = [":" + pyi_lib_name]
             py_library(
                 name = name,
-                srcs = [":" + py_stage_name],
-                imports = ["_py_thrift/" + name + "/py"],
-                deps = list(runtime_deps),
+                srcs = [":" + py_sources_name],
+                imports = [py_import],
+                deps = combined_deps,
                 data = data,
                 visibility = visibility,
                 tags = tags,
                 **lib_kwargs
             )
         else:
-            stage_rule(
-                name = py_stage_name,
-                library_name = name,
+            if same_repo:
+                inline_import = _same_repo_import_path(current_label.package, thrift_label.package, aspect_name, thrift_label.name, "inline")
+            else:
+                inline_import = "_py_thrift/" + name + "/inline"
+
+            sources_rule(
+                name = py_sources_name,
                 mode = "inline",
-                deps = deps,
-                tags = tags,
-                visibility = ["//visibility:private"],
-                **helper_kwargs
+                **bridge_common
             )
             py_library(
                 name = name,
-                srcs = [":" + py_stage_name],
-                imports = ["_py_thrift/" + name + "/py"],
-                deps = list(runtime_deps),
+                srcs = [":" + py_sources_name],
+                imports = [inline_import],
+                deps = combined_deps,
                 data = data,
                 visibility = visibility,
                 tags = tags,

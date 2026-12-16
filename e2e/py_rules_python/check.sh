@@ -3,15 +3,15 @@ set -eu
 
 bazel test //...
 
-bazel build //:_stub_demo_py_pyi //:_stub_demo_all_init_py_pyi //:_alpha_py_pyi
-grep -q "class Greeting:" bazel-bin/_py_thrift/stub_demo_py/pyi/synth/greeting/ttypes.pyi
-test ! -e bazel-bin/_py_thrift/stub_demo_py/pyi/synth/__init__.pyi
-test -f bazel-bin/_py_thrift/stub_demo_py/pyi/synth/greeting/__init__.pyi
-grep -q "class Greeting:" bazel-bin/_py_thrift/stub_demo_all_init_py/pyi/synth/greeting/ttypes.pyi
-test ! -e bazel-bin/_py_thrift/stub_demo_all_init_py/pyi/synth/__init__.pyi
-test ! -e bazel-bin/_py_thrift/stub_demo_all_init_py/pyi/synth/greeting/__init__.pyi
-test -d bazel-bin/_py_thrift/alpha_py/pyi
-test -z "$(ls -A bazel-bin/_py_thrift/alpha_py/pyi)"
+bazel build //:_stub_demo_py_pyi //:_stub_demo_empty_init_py_pyi //:_alpha_py_pyi
+grep -q "class Greeting:" bazel-bin/schemas/_py_thrift_synth/greeting/pyi/synth/greeting/ttypes.pyi
+test ! -e bazel-bin/schemas/_py_thrift_synth/greeting/pyi/synth/__init__.pyi
+test ! -e bazel-bin/schemas/_py_thrift_synth/greeting/pyi/synth/greeting/__init__.pyi
+grep -q "class Greeting:" bazel-bin/schemas/_py_thrift_synth_empty_init/greeting/pyi/synth/greeting/ttypes.pyi
+test ! -e bazel-bin/schemas/_py_thrift_synth_empty_init/greeting/pyi/synth/__init__.pyi
+test -f bazel-bin/schemas/_py_thrift_synth_empty_init/greeting/pyi/synth/greeting/__init__.pyi
+test -d bazel-bin/schemas/_py_thrift_py/alpha/pyi
+test -z "$(ls -A bazel-bin/schemas/_py_thrift_py/alpha/pyi)"
 
 GRAPH="$(bazel mod graph)"
 if printf "%s\n" "$GRAPH" | grep -Eq '(^|[[:space:]])(aspect_)?rules_py@'; then
@@ -26,10 +26,34 @@ if [ "$GEN_COUNT" -ne 3 ]; then
   exit 1
 fi
 
+STAGE_COUNT="$(bazel aquery 'mnemonic("ThriftPyStage", deps(//:diamond_test))' | grep -c 'AspectDescriptors:.*default_py_thrift_aspect')"
+if [ "$STAGE_COUNT" -ne 3 ]; then
+  echo "ERROR: expected exactly 3 default_py_thrift_aspect ThriftPyStage actions in diamond graph, got $STAGE_COUNT" >&2
+  exit 1
+fi
+
+COPY_COUNT="$(bazel aquery 'mnemonic("ThriftPyCopyDirect", deps(//:diamond_test))' | grep -c '^action ' || true)"
+if [ "$COPY_COUNT" -ne 0 ]; then
+  echo "ERROR: expected 0 ThriftPyCopyDirect actions for same-repo diamond graph, got $COPY_COUNT" >&2
+  exit 1
+fi
+
+EXT_COPY_COUNT="$(bazel aquery 'mnemonic("ThriftPyCopyDirect", deps(//:external_repo_fallback_test))' | grep -c '^action ')"
+if [ "$EXT_COPY_COUNT" -ne 1 ]; then
+  echo "ERROR: expected 1 ThriftPyCopyDirect action for external-repo fallback, got $EXT_COPY_COUNT" >&2
+  exit 1
+fi
+
 TMPERR="$(mktemp)"
 trap 'rm -f "$TMPERR"' EXIT
-if bazel build //:intra_tree_collision 2>"$TMPERR"; then
-  echo "ERROR: expected intra_tree_collision to fail" >&2
+if bazel build //:cross_tree_collision_validated 2>"$TMPERR"; then
+  echo "ERROR: expected cross_tree_collision_validated to fail" >&2
   exit 1
 fi
 grep -q "both generate acme/dup/" "$TMPERR"
+
+if bazel build //:missing_dep_py 2>"$TMPERR"; then
+  echo "ERROR: expected missing_dep_py to fail" >&2
+  exit 1
+fi
+grep -q "requires a py_thrift_library covering .*//schemas:common" "$TMPERR"

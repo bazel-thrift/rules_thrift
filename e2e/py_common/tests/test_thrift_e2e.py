@@ -28,6 +28,10 @@ class ThriftPythonE2ETest(unittest.TestCase):
         shipment = Shipment(meta=meta, status=Status.SHIPPED, carrier="fast")
         self.assertIs(type(order.meta), type(shipment.meta))
         self.assertIs(sys.modules["acme.common.ttypes"].Metadata, Metadata)
+        common_ttypes_copies = [
+            p for p in sys.path if os.path.isfile(os.path.join(p, "acme", "common", "ttypes.py"))
+        ]
+        self.assertEqual(len(common_ttypes_copies), 1, common_ttypes_copies)
 
     def test_binary_and_compact_round_trip(self):
         original = Order(

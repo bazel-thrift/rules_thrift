@@ -6,8 +6,12 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <map>
+#include <set>
 #include <string>
+#include <tuple>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -104,6 +108,14 @@ bool MkdirP(const std::string& path) {
   return true;
 }
 
+bool EnsureParentDir(const std::string& file_path) {
+  std::string::size_type slash = file_path.rfind('/');
+  if (slash == std::string::npos) {
+    return true;
+  }
+  return MkdirP(file_path.substr(0, slash));
+}
+
 bool FilesEqual(const std::string& a, const std::string& b) {
   std::ifstream fa(a, std::ios::binary);
   std::ifstream fb(b, std::ios::binary);
@@ -127,8 +139,7 @@ bool FilesEqual(const std::string& a, const std::string& b) {
 }
 
 bool CopyFile(const std::string& src, const std::string& dst) {
-  std::string::size_type slash = dst.rfind('/');
-  if (slash != std::string::npos && !MkdirP(dst.substr(0, slash))) {
+  if (!EnsureParentDir(dst)) {
     return false;
   }
   std::ifstream in(src, std::ios::binary);
@@ -156,6 +167,54 @@ bool CopyFile(const std::string& src, const std::string& dst) {
   return in.eof() && out.good();
 }
 
+bool CopyTreeRecursive(const std::string& src_root, const std::string& rel_dir,
+                       const std::string& dst_root) {
+  const std::string full_dir =
+      rel_dir.empty() ? src_root : src_root + "/" + rel_dir;
+  DIR* dir = opendir(full_dir.c_str());
+  if (!dir) {
+    std::fprintf(stderr, "failed to open directory %s: %s\n", full_dir.c_str(),
+                 std::strerror(errno));
+    return false;
+  }
+  std::vector<std::string> entries;
+  while (struct dirent* entry = readdir(dir)) {
+    const char* name = entry->d_name;
+    if (std::strcmp(name, ".") == 0 || std::strcmp(name, "..") == 0) {
+      continue;
+    }
+    entries.emplace_back(name);
+  }
+  closedir(dir);
+  std::sort(entries.begin(), entries.end());
+
+  bool ok = true;
+  for (const std::string& name : entries) {
+    const std::string rel = rel_dir.empty() ? name : rel_dir + "/" + name;
+    const std::string full = src_root + "/" + rel;
+    struct stat st;
+    if (stat(full.c_str(), &st) != 0) {
+      std::fprintf(stderr, "failed to stat %s: %s\n", full.c_str(),
+                   std::strerror(errno));
+      ok = false;
+      continue;
+    }
+    if (S_ISDIR(st.st_mode)) {
+      if (!CopyTreeRecursive(src_root, rel, dst_root)) {
+        ok = false;
+      }
+      continue;
+    }
+    if (!S_ISREG(st.st_mode)) {
+      continue;
+    }
+    if (!CopyFile(full, dst_root + "/" + rel)) {
+      ok = false;
+    }
+  }
+  return ok;
+}
+
 class Stager {
  public:
   Stager(StageMode mode, InitPolicy init_policy, std::string output_dir)
@@ -172,11 +231,28 @@ class Stager {
       return false;
     }
     if (!S_ISDIR(st.st_mode)) {
-      std::fprintf(stderr, "input tree %s is not a directory\n", tree_dir.c_str());
+      std::fprintf(stderr, "input tree %s is not a directory\n",
+                   tree_dir.c_str());
       ok_ = false;
       return false;
     }
     return Walk(tree_dir, "", owner);
+  }
+
+  bool WriteManifest(const std::string& manifest_path) const {
+    if (!EnsureParentDir(manifest_path)) {
+      return false;
+    }
+    std::ofstream out(manifest_path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+      std::fprintf(stderr, "failed to open manifest file %s\n",
+                   manifest_path.c_str());
+      return false;
+    }
+    for (const std::string& rel : manifest_entries_) {
+      out << rel << '\n';
+    }
+    return out.good();
   }
 
   bool ok() const { return ok_; }
@@ -232,15 +308,16 @@ class Stager {
         if (prev.owner != owner) {
           std::fprintf(
               stderr,
-              "%s and %s both generate %s. Give their .thrift files distinct Python namespaces.\n",
+              "%s and %s both generate %s. Give their .thrift files distinct "
+              "Python namespaces.\n",
               std::min(prev.owner, owner).c_str(),
               std::max(prev.owner, owner).c_str(), rel.c_str());
           ok_ = false;
         } else if (!FilesEqual(prev.source_path, full)) {
           std::fprintf(
               stderr,
-              "%s generates conflicting versions of %s from multiple .thrift files. "
-              "Give them distinct Python namespaces.\n",
+              "%s generates conflicting versions of %s from multiple .thrift "
+              "files. Give them distinct Python namespaces.\n",
               owner.c_str(), rel.c_str());
           ok_ = false;
         }
@@ -249,6 +326,8 @@ class Stager {
       const std::string dst = output_dir_ + "/" + rel;
       if (!CopyFile(full, dst)) {
         ok_ = false;
+      } else if (name != "py.typed") {
+        manifest_entries_.insert(rel);
       }
     }
     return ok_;
@@ -259,6 +338,7 @@ class Stager {
   std::string output_dir_;
   bool ok_ = true;
   std::unordered_map<std::string, Origin> seen_;
+  std::set<std::string> manifest_entries_;
 };
 
 bool ParseMode(const char* raw, StageMode* mode) {
@@ -293,37 +373,36 @@ bool ParseInitPolicy(const char* raw, InitPolicy* policy) {
   return false;
 }
 
-}  // namespace
-
-int main(int argc, char** argv) {
-  if (argc != 5) {
-    std::fprintf(
-        stderr,
-        "usage: %s <py|pyi|inline> <none|empty|all> <output_dir> <param_file>\n",
-        argv[0]);
+int RunStage(int argc, char** argv) {
+  if (argc != 7) {
+    std::fprintf(stderr,
+                 "usage: %s stage <py|pyi|inline> <none|empty|all> "
+                 "<output_dir> <manifest_file> <param_file>\n",
+                 argv[0]);
     return 2;
   }
   StageMode mode = StageMode::kPy;
-  if (!ParseMode(argv[1], &mode)) {
+  if (!ParseMode(argv[2], &mode)) {
     std::fprintf(stderr, "unknown mode %s (expected py, pyi, or inline)\n",
-                 argv[1]);
-    return 2;
-  }
-  InitPolicy init_policy = InitPolicy::kEmpty;
-  if (!ParseInitPolicy(argv[2], &init_policy)) {
-    std::fprintf(stderr,
-                 "invalid init_file_policy %s (expected none, empty, or all)\n",
                  argv[2]);
     return 2;
   }
-  const std::string output_dir = argv[3];
+  InitPolicy init_policy = InitPolicy::kAll;
+  if (!ParseInitPolicy(argv[3], &init_policy)) {
+    std::fprintf(stderr,
+                 "invalid init_file_policy %s (expected none, empty, or all)\n",
+                 argv[3]);
+    return 2;
+  }
+  const std::string output_dir = argv[4];
+  const std::string manifest_path = argv[5];
   if (!MkdirP(output_dir)) {
     return 1;
   }
 
-  std::ifstream params(argv[4], std::ios::binary);
+  std::ifstream params(argv[6], std::ios::binary);
   if (!params) {
-    std::fprintf(stderr, "failed to open parameter file %s\n", argv[4]);
+    std::fprintf(stderr, "failed to open parameter file %s\n", argv[6]);
     return 1;
   }
 
@@ -336,10 +415,185 @@ int main(int argc, char** argv) {
     std::string owner;
     if (!std::getline(params, owner)) {
       std::fprintf(stderr, "malformed parameter file %s: missing owner for %s\n",
-                   argv[4], tree_dir.c_str());
+                   argv[6], tree_dir.c_str());
       return 1;
     }
     stager.AddTree(tree_dir, owner);
   }
-  return stager.ok() ? 0 : 1;
+  if (!stager.ok()) {
+    return 1;
+  }
+  return stager.WriteManifest(manifest_path) ? 0 : 1;
+}
+
+int RunCopy(int argc, char** argv) {
+  if (argc != 4) {
+    std::fprintf(stderr, "usage: %s copy <src_dir> <dst_dir>\n", argv[0]);
+    return 2;
+  }
+  const std::string src_dir = argv[2];
+  const std::string dst_dir = argv[3];
+  struct stat st;
+  if (stat(src_dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
+    std::fprintf(stderr, "input tree %s is not a directory\n", src_dir.c_str());
+    return 1;
+  }
+  if (!MkdirP(dst_dir)) {
+    return 1;
+  }
+  return CopyTreeRecursive(src_dir, "", dst_dir) ? 0 : 1;
+}
+
+int RunValidate(int argc, char** argv) {
+  if (argc != 4) {
+    std::fprintf(stderr, "usage: %s validate <output_marker> <param_file>\n",
+                 argv[0]);
+    return 2;
+  }
+  const std::string output_marker = argv[2];
+  std::ifstream params(argv[3], std::ios::binary);
+  if (!params) {
+    std::fprintf(stderr, "failed to open parameter file %s\n", argv[3]);
+    return 1;
+  }
+
+  enum class Section {
+    kNone,
+    kRequired,
+    kProvided,
+    kManifests,
+  };
+  Section section = Section::kNone;
+  std::string subject;
+  std::set<std::string> required;
+  std::set<std::string> provided;
+  std::set<std::pair<std::string, std::string>> manifest_pairs;
+
+  std::string line;
+  while (std::getline(params, line)) {
+    if (line.empty()) {
+      continue;
+    }
+    if (line == "--subject") {
+      if (!std::getline(params, subject)) {
+        std::fprintf(stderr, "malformed parameter file %s: missing --subject\n",
+                     argv[3]);
+        return 1;
+      }
+      section = Section::kNone;
+      continue;
+    }
+    if (line == "--required") {
+      section = Section::kRequired;
+      continue;
+    }
+    if (line == "--provided") {
+      section = Section::kProvided;
+      continue;
+    }
+    if (line == "--manifests") {
+      section = Section::kManifests;
+      continue;
+    }
+    if (section == Section::kRequired) {
+      required.insert(line);
+    } else if (section == Section::kProvided) {
+      provided.insert(line);
+    } else if (section == Section::kManifests) {
+      std::string owner;
+      if (!std::getline(params, owner)) {
+        std::fprintf(stderr,
+                     "malformed parameter file %s: missing owner for %s\n",
+                     argv[3], line.c_str());
+        return 1;
+      }
+      manifest_pairs.insert(std::make_pair(line, owner));
+    }
+  }
+
+  bool ok = true;
+  for (const std::string& req : required) {
+    if (provided.find(req) == provided.end()) {
+      if (!subject.empty()) {
+        std::fprintf(stderr,
+                     "%s requires a py_thrift_library covering %s in deps.\n",
+                     subject.c_str(), req.c_str());
+      } else {
+        std::fprintf(stderr,
+                     "missing py_thrift_library covering %s in deps.\n",
+                     req.c_str());
+      }
+      ok = false;
+    }
+  }
+
+  std::map<std::string, std::string> module_owner;
+  std::set<std::tuple<std::string, std::string, std::string>> collisions;
+  for (const auto& pair : manifest_pairs) {
+    const std::string& manifest_path = pair.first;
+    const std::string& owner = pair.second;
+    std::ifstream in(manifest_path, std::ios::binary);
+    if (!in) {
+      std::fprintf(stderr, "failed to open manifest file %s\n",
+                   manifest_path.c_str());
+      ok = false;
+      continue;
+    }
+    std::string rel;
+    while (std::getline(in, rel)) {
+      if (rel.empty()) {
+        continue;
+      }
+      auto inserted = module_owner.emplace(rel, owner);
+      if (!inserted.second && inserted.first->second != owner) {
+        const std::string& prev = inserted.first->second;
+        collisions.insert(
+            std::make_tuple(std::min(prev, owner), std::max(prev, owner), rel));
+      }
+    }
+  }
+
+  for (const auto& c : collisions) {
+    std::fprintf(
+        stderr,
+        "%s and %s both generate %s. Give their .thrift files distinct Python "
+        "namespaces.\n",
+        std::get<0>(c).c_str(), std::get<1>(c).c_str(), std::get<2>(c).c_str());
+    ok = false;
+  }
+
+  if (!ok) {
+    return 1;
+  }
+  if (!EnsureParentDir(output_marker)) {
+    return 1;
+  }
+  std::ofstream out(output_marker, std::ios::binary | std::ios::trunc);
+  if (!out) {
+    std::fprintf(stderr, "failed to write validation marker %s\n",
+                 output_marker.c_str());
+    return 1;
+  }
+  return out.good() ? 0 : 1;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  if (argc < 2) {
+    std::fprintf(stderr, "usage: %s <stage|copy|validate> ...\n", argv[0]);
+    return 2;
+  }
+  if (std::strcmp(argv[1], "stage") == 0) {
+    return RunStage(argc, argv);
+  }
+  if (std::strcmp(argv[1], "copy") == 0) {
+    return RunCopy(argc, argv);
+  }
+  if (std::strcmp(argv[1], "validate") == 0) {
+    return RunValidate(argc, argv);
+  }
+  std::fprintf(stderr, "unknown subcommand %s (expected stage, copy, or validate)\n",
+               argv[1]);
+  return 2;
 }
