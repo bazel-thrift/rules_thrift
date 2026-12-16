@@ -823,7 +823,6 @@ def make_py_thrift_library(
             library_name = name,
             aspect_name = aspect_name,
             thrift = thrift,
-            py_deps = deps,
             copy_direct = copy_direct,
             expected_thrift_package = thrift_label.package,
             expected_thrift_name = thrift_label.name,
@@ -848,6 +847,7 @@ def make_py_thrift_library(
             sources_rule(
                 name = py_sources_name,
                 mode = "py",
+                py_deps = deps,
                 **bridge_common,
             )
             sources_rule(
@@ -885,6 +885,7 @@ def make_py_thrift_library(
             sources_rule(
                 name = py_sources_name,
                 mode = "inline",
+                py_deps = deps,
                 **bridge_common,
             )
             py_library(

@@ -1,7 +1,7 @@
 """Analysis and unit tests for the Python thrift aspect, fused compile-stage, closure validation, and macro factory."""
 
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
-load("@rules_testing//lib:truth.bzl", "matching")
+load("@rules_testing//lib:truth.bzl", "matching", "subjects")
 load("@rules_testing//lib:util.bzl", "util")
 load(
     "//python:defs.bzl",
@@ -569,10 +569,22 @@ def _test_bridge_zero_copy_and_validation_only_impl(env, target):
     ])
 
 def _test_pyi_bridge_no_output_group_and_empty_runfiles(name):
-    util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
+    util.helper_target(thrift_library, name = name + "_dep_thrift", srcs = ["dep.thrift"])
+    _py_lib_pyi_srcs_pyi_deps(
+        name = name + "_dep",
+        thrift = name + "_dep_thrift",
+        tags = ["manual"],
+    )
+    util.helper_target(
+        thrift_library,
+        name = name + "_thrift",
+        srcs = ["default.thrift"],
+        deps = [":" + name + "_dep_thrift"],
+    )
     _py_lib_pyi_srcs_pyi_deps(
         name = name + "_lib",
         thrift = name + "_thrift",
+        deps = [":" + name + "_dep"],
         tags = ["manual"],
     )
     analysis_test(
@@ -587,6 +599,7 @@ def _test_pyi_bridge_no_output_group_and_empty_runfiles_impl(env, target):
         "tests/python/_py_thrift_py/test_pyi_bridge_no_output_group_and_empty_runfiles_thrift/pyi",
     ])
     env.expect.that_collection(target[DefaultInfo].default_runfiles.files.to_list()).has_size(0)
+    env.expect.that_target(target).attr("py_deps", factory = subjects.collection).has_size(0)
     env.expect.that_collection([
         g
         for g in dir(target[OutputGroupInfo])
