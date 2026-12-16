@@ -49,13 +49,17 @@ the stub stager still scans generated_sources for any .pyi files emitted alongsi
                 "empty",
                 "all",
             ],
-            doc = """How generated __init__.py files are handled during staging:
-- "empty" (default): drop 0-byte __init__.py stubs so sibling subpackages under an empty parent
-  namespace act as PEP 420 namespace packages while preserving non-empty leaf __init__.py files.
-- "all": drop every generated __init__.py file so parent namespaces that define their own types
-  and child subpackages in separate py_thrift_library targets compose across sys.path without
-  shadowing each other (omitting generated __all__ lists).
-- "none": keep every generated __init__.py file verbatim.""",
+            doc = """How generated __init__.py and __init__.pyi files are handled during staging:
+- "empty" (default): drop 0-byte __init__.py and __init__.pyi stubs so sibling subpackages under
+  an empty parent namespace act as PEP 420 namespace packages while preserving non-empty leaf
+  __init__.py and __init__.pyi files.
+- "all": drop every generated __init__.py and __init__.pyi file so parent namespaces that define
+  their own types and child subpackages in separate py_thrift_library targets compose across
+  sys.path and type-checker search paths without shadowing each other (omitting generated __all__
+  lists).
+- "none": keep every generated __init__.py and __init__.pyi file verbatim; if two thrift_library
+  targets in one closure both emit the same __init__.py or __init__.pyi path, staging reports a
+  collision.""",
         ),
         "stager": attr.label(
             default = "//python/private:stage_py_thrift",

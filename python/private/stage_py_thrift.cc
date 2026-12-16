@@ -56,7 +56,7 @@ bool ShouldInclude(StageMode mode, const std::string& rel_path) {
 }
 
 bool ShouldStripInit(InitPolicy policy, const std::string& name, off_t size) {
-  if (name != "__init__.py") {
+  if (name != "__init__.py" && name != "__init__.pyi") {
     return false;
   }
   switch (policy) {

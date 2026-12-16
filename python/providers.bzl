@@ -58,7 +58,7 @@ PyThriftToolchainInfo, _new_py_thrift_toolchain_info = provider(
         "generator_options": "list[str]: generator options for every library, before its own generator_options.",
         "pyi_generator": "str: optional second --gen name for .pyi type stubs, for example mstch_pyi. When empty, generated_stubs is empty and the stub stager still scans generated_sources for any .pyi files emitted alongside .py.",
         "pyi_generator_options": "list[str]: options for pyi_generator, before the library's own generator_options for that generator.",
-        "init_file_policy": "str: how generated __init__.py files are handled when staging (none, empty, or all).",
+        "init_file_policy": "str: how generated __init__.py and __init__.pyi files are handled when staging (none, empty, or all).",
         "stager": "FilesToRunProvider: the exec tool that filters, checks collisions, and stages generated trees.",
         "include_path_validator": "FilesToRunProvider: the exec tool that checks that no include path names two .thrift files.",
     },

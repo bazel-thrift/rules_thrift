@@ -250,18 +250,23 @@ runfiles alongside `.py` modules.
   `py_thrift_library`, and in a diamond graph shared transitive modules appear in both staged
   trees (deduplicated at runtime by `sys.modules`).
 - **PEP 420 namespaces and `init_file_policy`:** `py_thrift_toolchain.init_file_policy`
-  controls how generated `__init__.py` files are staged:
-  - `"empty"` (default): drops 0-byte `__init__.py` stubs created for intermediate parent
-    namespaces while keeping non-empty leaf `__init__.py` files (such as Apache Thrift's
-    `__all__` lists). Sibling subpackages under an empty parent namespace (for example
-    `acme.alpha` and `acme.beta`) compose across `sys.path`. If one `py_thrift_library`
-    generates a non-empty parent package (`namespace py acme` with `acme/__init__.py`) and
-    another generates a child subpackage (`namespace py acme.alpha`), Python treats `acme` as a
-    regular package and shadows `acme.alpha`.
-  - `"all"`: drops every generated `__init__.py` file so parent namespaces with their own types
-    and child subpackages in separate `py_thrift_library` targets compose across `sys.path` in
-    any order, at the cost of omitting generated `__all__` lists.
-  - `"none"`: preserves all generated `__init__.py` files verbatim.
+  controls how generated `__init__.py` and `__init__.pyi` files are staged (the same rule
+  applies to both runtime sources and type stubs):
+  - `"empty"` (default): drops 0-byte `__init__.py` and `__init__.pyi` stubs created for
+    intermediate parent namespaces while keeping non-empty leaf `__init__.py` and `__init__.pyi`
+    files (such as Apache Thrift's `__all__` lists). Sibling subpackages under an empty parent
+    namespace (for example `acme.alpha` and `acme.beta`) compose across `sys.path` and type-check
+    search paths. If one `py_thrift_library` generates a non-empty parent package (`namespace py
+    acme` with `acme/__init__.py` or `acme/__init__.pyi`) and another generates a child
+    subpackage (`namespace py acme.alpha`), Python and type checkers treat `acme` as a regular
+    package and shadow `acme.alpha`.
+  - `"all"`: drops every generated `__init__.py` and `__init__.pyi` file so parent namespaces
+    with their own types and child subpackages in separate `py_thrift_library` targets compose
+    across `sys.path` and stub roots in any order, at the cost of omitting generated `__all__`
+    lists.
+  - `"none"`: preserves all generated `__init__.py` and `__init__.pyi` files verbatim; if two
+    `thrift_library` targets in one closure emit the same `__init__.py` or `__init__.pyi` path,
+    staging fails as a collision.
   Non-Python artifacts such as Apache Thrift's `*-remote` scripts are always excluded.
 - **Collisions:** Conflicting module paths within one `py_thrift_library` closure fail the
   staging action naming both `thrift_library` targets. Conflicting module paths across two

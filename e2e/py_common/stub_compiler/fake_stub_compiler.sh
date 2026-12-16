@@ -23,9 +23,9 @@ while [ "$#" -gt 0 ]; do
 done
 
 mkdir -p "$OUT/synth/greeting"
-: > "$OUT/synth/__init__.py"
 case "$GEN" in
   synth_pyi|synth_pyi:*)
+    : > "$OUT/synth/__init__.pyi"
     printf "from . import ttypes as ttypes\n" > "$OUT/synth/greeting/__init__.pyi"
     cat > "$OUT/synth/greeting/ttypes.pyi" <<'EOF'
 class Greeting:
@@ -34,6 +34,7 @@ class Greeting:
 EOF
     ;;
   synth_py|synth_py:*)
+    : > "$OUT/synth/__init__.py"
     printf "__all__ = ['ttypes']\n" > "$OUT/synth/greeting/__init__.py"
     cat > "$OUT/synth/greeting/ttypes.py" <<'EOF'
 class Greeting:

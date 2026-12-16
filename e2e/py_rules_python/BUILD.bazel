@@ -7,6 +7,7 @@ load(
     "all_init_py_thrift_library",
     "inline_synth_py_thrift_library",
     "layer1_py_thrift_library",
+    "synth_all_init_py_thrift_library",
     "synth_py_thrift_library",
 )
 load(":pyi_provider_test.bzl", "pyi_provider_test_suite")
@@ -87,6 +88,11 @@ py_thrift_library(
 
 synth_py_thrift_library(
     name = "stub_demo_py",
+    deps = ["@py_common//schemas/stubs:greeting"],
+)
+
+synth_all_init_py_thrift_library(
+    name = "stub_demo_all_init_py",
     deps = ["@py_common//schemas/stubs:greeting"],
 )
 
