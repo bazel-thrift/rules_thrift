@@ -1,0 +1,25 @@
+module(
+    name = "e2e_py_variant_only",
+    version = "0.0.0",
+)
+
+bazel_dep(name = "py_common", version = "0.0.0")
+bazel_dep(name = "rules_python", version = "2.5.2")
+bazel_dep(name = "rules_thrift", version = "0.0.0")
+local_path_override(
+    module_name = "rules_thrift",
+    path = "../..",
+)
+
+local_path_override(
+    module_name = "py_common",
+    path = "../py_common",
+)
+
+python_toolchains = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python_toolchains.toolchain(python_version = "3.12")
+
+register_toolchains(
+    "@py_common//:synth_thrift_toolchain",
+    "@py_common//:synth_py_thrift_toolchain",
+)

@@ -1,0 +1,13 @@
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "greeting_a",
+    srcs = ["greeting_a.thrift"],
+    visibility = ["//visibility:public"],
+)
+
+thrift_library(
+    name = "greeting_b",
+    srcs = ["greeting_b.thrift"],
+    visibility = ["//visibility:public"],
+)

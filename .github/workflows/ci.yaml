@@ -81,6 +81,11 @@ jobs:
         env:
           USE_BAZEL_VERSION: ${{ matrix.py_bazel }}
         run: BAZEL="bazel --bazelrc=${{ github.workspace }}/.bazelrc.ferris" sh check.sh
+      - name: e2e/py_variant_only
+        working-directory: e2e/py_variant_only
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.py_bazel }}
+        run: BAZEL="bazel --bazelrc=${{ github.workspace }}/.bazelrc.ferris" sh check.sh
       - name: gazelle
         working-directory: gazelle
         env:

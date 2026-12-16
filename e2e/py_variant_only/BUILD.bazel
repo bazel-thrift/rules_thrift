@@ -1,0 +1,42 @@
+load("@py_common//:synth_defs.bzl", "synth_py_thrift_sources")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_thrift//python:defs.bzl", "make_py_thrift_library", "py_thrift_closure_test")
+
+synth_py_thrift_library = make_py_thrift_library(
+    aspect_name = "synth",
+    py_library = py_library,
+    sources_rule = synth_py_thrift_sources,
+)
+
+synth_py_thrift_library(
+    name = "greeting_a_py",
+    thrift = "//schemas:greeting_a",
+)
+
+synth_py_thrift_library(
+    name = "greeting_b_py",
+    thrift = "//schemas:greeting_b",
+)
+
+py_thrift_closure_test(
+    name = "closure_test",
+    deps = [":greeting_a_py"],
+)
+
+py_thrift_closure_test(
+    name = "collision_closure_test",
+    tags = ["manual"],
+    deps = [
+        ":greeting_a_py",
+        ":greeting_b_py",
+    ],
+)
+
+py_library(
+    name = "collision_consumer",
+    tags = ["manual"],
+    deps = [
+        ":greeting_a_py",
+        ":greeting_b_py",
+    ],
+)
