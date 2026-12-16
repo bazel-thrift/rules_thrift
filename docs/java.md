@@ -18,6 +18,9 @@ Code is generated and compiled once per thrift_library in the graph, so two targ
 rule that reach the same thrift_library share its classes. The classes of a library export those
 of its deps, so code that uses a struct can use the types its fields name. The runtime of the
 toolchain is not exported: code that uses its classes, such as TSerializer, depends on it itself.
+No two libraries in the closure of a thrift_library, or of the deps of one java_thrift_library,
+may generate the same Java file, which would put two classes with one name on the classpath: a
+validation action checks it, and --norun_validations skips it.
 
 **ATTRIBUTES**
 

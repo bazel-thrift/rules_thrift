@@ -171,11 +171,15 @@ has through `bazel_tools`, so `rules_thrift` asks for no newer version than Baze
   classes, such as `TSerializer`, depends on it itself.
 - `java_thrift_aspect(name, ...)` and `java_thrift_library_rule(aspect, java_thrift_toolchain_type)`
   make variants, as for C++, under `_java_thrift_<name>`; the default one is `java`.
-- A validation action, `ThriftJavaValidateIncludePaths`, runs the `include_path_validator` of
-  `java_thrift_toolchain` (the C++ one by default) on the closure of each library.
-  `--norun_validations` skips it.
+- Two validation actions run on the closure of each library: `ThriftJavaValidateIncludePaths`, with
+  the `include_path_validator` of `java_thrift_toolchain` (the C++ one by default), and
+  `ThriftJavaValidateClassPaths`, which fails when two `thrift_library` targets generate the same
+  Java file, as two `.thrift` files with the same `namespace java` and type name do. Without it the
+  classpath would hold two classes with one name, and the first jar would win. `java_thrift_library`
+  also checks the union of its deps. `--norun_validations` skips both.
 
-`e2e/java` builds the Apache Thrift compiler and uses `libthrift`.
+`e2e/java` builds the Apache Thrift compiler, uses `libthrift`, and runs `expect_failures.sh` for
+the duplicate classes.
 
 ## Toolchains
 

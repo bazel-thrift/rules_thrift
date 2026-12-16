@@ -7,3 +7,11 @@ sh_test(
     args = ["$(rootpath //cc/private:validate_include_paths)"],
     data = ["//cc/private:validate_include_paths"],
 )
+
+sh_test(
+    name = "validate_class_paths_test",
+    size = "small",
+    srcs = ["validate_class_paths_test.sh"],
+    args = ["$(rootpath //java/private:validate_class_paths)"],
+    data = ["//java/private:validate_class_paths"],
+)
