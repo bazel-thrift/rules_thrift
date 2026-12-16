@@ -201,3 +201,92 @@ if "$STAGER" validate "$TMPDIR/none_init.marker" "$TMPDIR/validate_none_init_col
   exit 1
 fi
 grep -q "//pkg:a and //pkg:b both generate acme/__init__.py" "$TMPDIR/val_none_init.err"
+
+printf "acme.py\n" > "$TMPDIR/mod_acme.manifest"
+printf "acme/foo.py\n" > "$TMPDIR/sub_acme_foo.manifest"
+cat > "$TMPDIR/validate_shadow_module.txt" <<EOF
+--subject
+//pkg:app_py
+--required
+//pkg:mod
+//pkg:sub
+--provided
+//pkg:mod
+//pkg:sub
+--manifests
+$TMPDIR/mod_acme.manifest
+//pkg:mod
+$TMPDIR/sub_acme_foo.manifest
+//pkg:sub
+EOF
+if "$STAGER" validate "$TMPDIR/shadow_mod.marker" "$TMPDIR/validate_shadow_module.txt" 2>"$TMPDIR/shadow_mod.err"; then
+  echo "expected acme.py shadowing acme/foo.py across owners to fail" >&2
+  exit 1
+fi
+grep -q "//pkg:mod" "$TMPDIR/shadow_mod.err"
+grep -q "acme.py" "$TMPDIR/shadow_mod.err"
+grep -q "//pkg:sub" "$TMPDIR/shadow_mod.err"
+grep -q "acme/foo.py" "$TMPDIR/shadow_mod.err"
+
+printf "acme/__init__.py\nacme/ttypes.py\n" > "$TMPDIR/parent_init.manifest"
+printf "acme/beta/x.py\n" > "$TMPDIR/child_beta.manifest"
+cat > "$TMPDIR/validate_shadow_init.txt" <<EOF
+--subject
+//pkg:app_py
+--required
+//pkg:parent
+//pkg:child
+--provided
+//pkg:parent
+//pkg:child
+--manifests
+$TMPDIR/parent_init.manifest
+//pkg:parent
+$TMPDIR/child_beta.manifest
+//pkg:child
+EOF
+if "$STAGER" validate "$TMPDIR/shadow_init.marker" "$TMPDIR/validate_shadow_init.txt" 2>"$TMPDIR/shadow_init.err"; then
+  echo "expected acme/__init__.py shadowing acme/beta/x.py across owners to fail" >&2
+  exit 1
+fi
+grep -q "//pkg:parent" "$TMPDIR/shadow_init.err"
+grep -q "acme/__init__.py" "$TMPDIR/shadow_init.err"
+grep -q "//pkg:child" "$TMPDIR/shadow_init.err"
+grep -q "acme/beta/x.py" "$TMPDIR/shadow_init.err"
+
+printf "acme/__init__.pyi\n" > "$TMPDIR/parent_init_pyi.manifest"
+printf "acme/beta/x.pyi\n" > "$TMPDIR/child_beta_pyi.manifest"
+cat > "$TMPDIR/validate_shadow_pyi.txt" <<EOF
+--subject
+//pkg:app_py
+--required
+//pkg:parent
+//pkg:child
+--provided
+//pkg:parent
+//pkg:child
+--manifests
+$TMPDIR/parent_init_pyi.manifest
+//pkg:parent
+$TMPDIR/child_beta_pyi.manifest
+//pkg:child
+EOF
+if "$STAGER" validate "$TMPDIR/shadow_pyi.marker" "$TMPDIR/validate_shadow_pyi.txt" 2>"$TMPDIR/shadow_pyi.err"; then
+  echo "expected acme/__init__.pyi shadowing acme/beta/x.pyi across owners to fail" >&2
+  exit 1
+fi
+grep -q "acme/__init__.pyi" "$TMPDIR/shadow_pyi.err"
+
+cat > "$TMPDIR/validate_same_owner_init.txt" <<EOF
+--subject
+//pkg:app_py
+--required
+//pkg:parent
+--provided
+//pkg:parent
+--manifests
+$TMPDIR/parent_init.manifest
+//pkg:parent
+EOF
+"$STAGER" validate "$TMPDIR/same_owner_init.marker" "$TMPDIR/validate_same_owner_init.txt"
+test -f "$TMPDIR/same_owner_init.marker"
