@@ -344,6 +344,39 @@ def _test_matrix_minimal_inline_impl(env, target):
     env.expect.that_collection(info.type_dep_imports).has_size(0)
     env.expect.that_collection(info.type_dep_files).has_size(0)
 
+def _test_deps_select_supported(name):
+    util.helper_target(thrift_library, name = name + "_dep_thrift", srcs = ["dep.thrift"])
+    util.helper_target(
+        thrift_library,
+        name = name + "_thrift",
+        srcs = ["default.thrift"],
+        deps = [name + "_dep_thrift"],
+    )
+    _py_lib_pyi_srcs_pyi_deps(
+        name = name + "_dep_py",
+        thrift = name + "_dep_thrift",
+        tags = ["manual"],
+    )
+    _py_lib_pyi_srcs_pyi_deps(
+        name = name + "_subject",
+        thrift = name + "_thrift",
+        deps = select({"//conditions:default": [name + "_dep_py"]}),
+        tags = ["manual"],
+    )
+    analysis_test(
+        name = name,
+        impl = _test_deps_select_supported_impl,
+        target = name + "_subject",
+        config_settings = {"//command_line_option:extra_toolchains": _DUAL_TOOLCHAINS},
+    )
+
+def _test_deps_select_supported_impl(env, target):
+    info = target[FakePyCaptureInfo]
+    env.expect.that_collection(info.deps_labels).contains_exactly([
+        str(Label("//tests/python:test_deps_select_supported_dep_py")),
+        str(Label("//tests/python:fake_runtime")),
+    ])
+
 def _test_cross_package_zero_copy_imports(name):
     _py_lib_pyi_srcs_pyi_deps(
         name = name + "_subject",
@@ -661,6 +694,7 @@ def py_thrift_test_suite(name):
             _test_matrix_srcs_pyi_deps,
             _test_matrix_pyi_srcs_type_deps,
             _test_matrix_minimal_inline,
+            _test_deps_select_supported,
             _test_cross_package_zero_copy_imports,
             _test_bridge_zero_copy_and_validation_only,
             _test_pyi_bridge_no_output_group_and_empty_runfiles,

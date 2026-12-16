@@ -141,7 +141,9 @@ py_thrift_library, the bridge falls back to an O(1) copy of only that single dir
 staged tree into the local package so imports stay within the workspace root.
 
 A _validation action (ThriftPyValidate) reads per-node module manifests across deps to fail the
-build on cross-tree module collisions or missing py_thrift_library deps.
+build on cross-tree module collisions or missing py_thrift_library deps. Validation covers the
+closure of each py_thrift_library and not unrelated py_thrift_library targets joined only at an
+arbitrary downstream consumer such as py_test or py_binary.
 
 When type_deps_attr is set (default "pyi_deps"; also supports "type_deps"), .py runtime sources
 and .pyi type stubs are staged into separate per-node directories. The stub tree is wrapped in

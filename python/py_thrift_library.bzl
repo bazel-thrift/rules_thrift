@@ -585,7 +585,11 @@ def _same_repo_import_path(cur_pkg, thrift_pkg, aspect_name, thrift_name, subdir
     up = "/".join([".."] * len(cur_pkg.split("/")))
     return up + "/" + tree_rel
 
-def _dedup_deps(deps, runtime_deps):
+def _combine_deps(deps, runtime_deps):
+    if not runtime_deps:
+        return deps
+    if type(deps) != "list":
+        return deps + list(runtime_deps)
     result = list(deps)
     seen = {}
     for dep in result:
@@ -619,7 +623,9 @@ def make_py_thrift_library(
     staged tree into the local package so imports stay within the workspace root.
 
     A _validation action (ThriftPyValidate) reads per-node module manifests across deps to fail the
-    build on cross-tree module collisions or missing py_thrift_library deps.
+    build on cross-tree module collisions or missing py_thrift_library deps. Validation covers the
+    closure of each py_thrift_library and not unrelated py_thrift_library targets joined only at an
+    arbitrary downstream consumer such as py_test or py_binary.
 
     When type_deps_attr is set (default "pyi_deps"; also supports "type_deps"), .py runtime sources
     and .pyi type stubs are staged into separate per-node directories. The stub tree is wrapped in
@@ -695,7 +701,7 @@ def make_py_thrift_library(
             visibility = ["//visibility:private"],
             **helper_kwargs
         )
-        combined_deps = _dedup_deps(deps, runtime_deps)
+        combined_deps = _combine_deps(deps, runtime_deps)
 
         py_sources_name = "_" + name + "_py"
         if type_deps_attr != None:
