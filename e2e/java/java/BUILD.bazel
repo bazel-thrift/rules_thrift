@@ -6,12 +6,18 @@ java_thrift_library(
     deps = ["//idl:shapes_thrift"],
 )
 
+java_thrift_library(
+    name = "palette_java",
+    deps = ["//idl:palette_thrift"],
+)
+
 java_test(
     name = "shapes_test",
     srcs = ["ShapesTest.java"],
     main_class = "e2e.ShapesTest",
     use_testrunner = False,
     deps = [
+        ":palette_java",
         ":shapes_java",
         "//:libthrift",
     ],

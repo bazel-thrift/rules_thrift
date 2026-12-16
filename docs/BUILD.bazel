@@ -15,10 +15,18 @@ stardoc(
     deps = ["//cc:defs"],
 )
 
+stardoc(
+    name = "java_docgen",
+    out = "java_docgen.md",
+    input = "//java:defs.bzl",
+    deps = ["//java:defs"],
+)
+
 write_source_files(
     name = "update",
     files = {
         "cc.md": ":cc_docgen",
+        "java.md": ":java_docgen",
         "thrift.md": ":thrift_docgen",
     },
     tags = ["stardoc_diff"],

@@ -8,15 +8,52 @@ load(":providers.bzl", "JavaThriftInfo")
 
 _THRIFT_TOOLCHAIN = Label("//thrift:toolchain_type")
 _JAVA_THRIFT_TOOLCHAIN = Label("//java:toolchain_type")
-_JAVA_TOOLCHAIN = Label("@bazel_tools//tools/jdk:toolchain_type")
-_OUTPUT_DIR = "_java_thrift"
+_JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
+_DEFAULT_ASPECT_NAME = "java"
+_ASPECT_NAME_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789_"
+
+_JavaThriftNodeInfo = provider(
+    doc = "What the aspect knows about the Java generated for a thrift_library and its closure.",
+    fields = {
+        "java_thrift_toolchain_type": "Label: the java_thrift toolchain type of the aspect that generated them.",
+    },
+)
+
+_ThriftSourcesInfo = provider(
+    doc = "The .thrift files in the closure of a thrift target, to find include paths that two files share.",
+    fields = {
+        "sources": "depset[tuple[str, str]]: (path of a .thrift file, label of the target whose direct_sources have it).",
+    },
+)
+
+def _pair_args(pair):
+    return [pair[0], pair[1]]
 
 def _srcjar_entry(file):
+    if file.is_directory:
+        return None
     return "%s=%s" % (file.tree_relative_path, file.path)
 
+def aspect_name_error(name):
+    """Returns why name cannot name a java_thrift_aspect, or "" when it can.
+
+    Args:
+        name: the name passed to java_thrift_aspect.
+
+    Returns:
+        An error message, or "".
+    """
+    if not name or name.strip(_ASPECT_NAME_CHARACTERS):
+        return "java_thrift_aspect name %r must match [a-z0-9_]+" % name
+    if name == _DEFAULT_ASPECT_NAME:
+        return "java_thrift_aspect name %r is reserved for default_java_thrift_aspect" % name
+    return ""
+
+def _output_dir(ctx):
+    return "_java_thrift_" + ctx.attr._aspect_name
+
 def _generate(ctx, thrift, java_thrift, info, src):
-    stem = paths.replace_extension(src.basename, "")
-    out_tree = ctx.actions.declare_directory("%s/%s/%s/gen" % (_OUTPUT_DIR, ctx.label.name, stem))
+    out_tree = ctx.actions.declare_directory("%s/%s/%s/gen" % (_output_dir(ctx), ctx.label.name, paths.replace_extension(src.basename, "")))
     options = java_thrift.generator_options + info.generator_options.get(java_thrift.generator, [])
     args = ctx.actions.args()
     args.add_all(thrift.compiler_flags)
@@ -36,7 +73,7 @@ def _generate(ctx, thrift, java_thrift, info, src):
     return out_tree
 
 def _srcjar(ctx, trees):
-    srcjar = ctx.actions.declare_file("%s/%s.srcjar" % (_OUTPUT_DIR, ctx.label.name))
+    srcjar = ctx.actions.declare_file("%s/%s.srcjar" % (_output_dir(ctx), ctx.label.name))
     args = ctx.actions.args()
     args.add("c")
     args.add(srcjar)
@@ -51,64 +88,173 @@ def _srcjar(ctx, trees):
     )
     return srcjar
 
+def _thrift_deps(target, ctx):
+    deps = getattr(ctx.rule.attr, "deps", [])
+    if type(deps) != "list":
+        fail("%s (%s): a target that provides ThriftInfo must name its thrift deps in a list attribute called deps, got %s" % (
+            target.label,
+            ctx.rule.kind,
+            type(deps),
+        ))
+    thrift_deps = []
+    for dep in deps:
+        if JavaThriftInfo in dep:
+            thrift_deps.append(dep)
+        elif ThriftInfo in dep:
+            fail("%s provides ThriftInfo but the Java aspect did not visit it: its rule must declare provides = [ThriftInfo]" % dep.label)
+    return thrift_deps
+
+def _validate_include_paths(ctx, java_thrift, info, sources):
+    output = ctx.actions.declare_file("%s/%s.include_paths" % (_output_dir(ctx), ctx.label.name))
+    output_arg = ctx.actions.args()
+    output_arg.add(output)
+    args = ctx.actions.args()
+    args.use_param_file("%s", use_always = True)
+    args.set_param_file_format("multiline")
+    args.add_all(info.transitive_include_roots)
+    args.add("--sources")
+    args.add_all(sources, map_each = _pair_args)
+    args.add("--headers")
+    ctx.actions.run(
+        executable = java_thrift.include_path_validator,
+        arguments = [output_arg, args],
+        outputs = [output],
+        mnemonic = "ThriftJavaValidateIncludePaths",
+        progress_message = "Checking include paths of %{label}",
+    )
+    return output
+
 def _java_thrift_aspect_impl(target, ctx):
     info = target[ThriftInfo]
-    thrift = ctx.toolchains[_THRIFT_TOOLCHAIN].thrift
-    java_thrift = ctx.toolchains[_JAVA_THRIFT_TOOLCHAIN].java_thrift
+    thrift_deps = _thrift_deps(target, ctx)
+    thrift = ctx.toolchains[ctx.attr._thrift_toolchain_type.label].thrift
+    java_thrift = ctx.toolchains[ctx.attr._java_thrift_toolchain_type.label].java_thrift
 
-    thrift_deps = [dep[JavaThriftInfo].java_info for dep in getattr(ctx.rule.attr, "deps", []) if JavaThriftInfo in dep]
     trees = [_generate(ctx, thrift, java_thrift, info, src) for src in info.direct_sources]
+    srcjar = _srcjar(ctx, trees)
+    dep_java_infos = [dep[JavaThriftInfo].java_info for dep in thrift_deps]
     java_info = java_common.compile(
         ctx,
-        source_jars = [_srcjar(ctx, trees)],
-        output = ctx.actions.declare_file("%s/lib%s.jar" % (_OUTPUT_DIR, ctx.label.name)),
+        source_jars = [srcjar],
+        output = ctx.actions.declare_file("%s/lib%s.jar" % (_output_dir(ctx), ctx.label.name)),
         java_toolchain = ctx.toolchains[_JAVA_TOOLCHAIN].java,
-        deps = thrift_deps + [java_thrift.runtime],
-        exports = thrift_deps,
+        deps = dep_java_infos + [java_thrift.runtime],
+        exports = dep_java_infos,
         javac_opts = java_thrift.javacopts,
     )
-    return [JavaThriftInfo(java_info = java_info)]
 
-java_thrift_aspect = aspect(
-    implementation = _java_thrift_aspect_impl,
-    doc = "Generates and compiles Java for each thrift_library reachable through deps, and returns JavaThriftInfo for it.",
-    attr_aspects = ["deps"],
-    attrs = {
-        "_zipper": attr.label(
-            default = Label("@bazel_tools//tools/zip:zipper"),
-            executable = True,
-            cfg = "exec",
+    sources = depset(
+        [(src.path, str(target.label)) for src in info.direct_sources],
+        transitive = [dep[_ThriftSourcesInfo].sources for dep in thrift_deps],
+    )
+    validations = [_validate_include_paths(ctx, java_thrift, info, sources)]
+
+    return [
+        _ThriftSourcesInfo(sources = sources),
+        _JavaThriftNodeInfo(
+            java_thrift_toolchain_type = ctx.attr._java_thrift_toolchain_type.label,
         ),
-    },
-    required_providers = [ThriftInfo],
-    provides = [JavaThriftInfo],
-    toolchains = [str(_THRIFT_TOOLCHAIN), str(_JAVA_THRIFT_TOOLCHAIN), str(_JAVA_TOOLCHAIN)],
-    fragments = ["java"],
-)
+        OutputGroupInfo(_validation = depset(validations)),
+        JavaThriftInfo(
+            java_info = java_info,
+            srcjars = depset([srcjar], transitive = [dep[JavaThriftInfo].srcjars for dep in thrift_deps]),
+        ),
+    ]
+
+def _java_thrift_aspect(name, thrift_toolchain_type, java_thrift_toolchain_type):
+    return aspect(
+        implementation = _java_thrift_aspect_impl,
+        doc = "Generates and compiles Java for each thrift_library reachable through deps, and returns JavaThriftInfo for it. A rule that attaches it to an attribute gets the same actions and outputs as java_thrift_library on the same libraries.",
+        attr_aspects = ["deps"],
+        attrs = {
+            "_aspect_name": attr.string(default = name),
+            "_java_thrift_toolchain_type": attr.label(default = java_thrift_toolchain_type),
+            "_thrift_toolchain_type": attr.label(default = thrift_toolchain_type),
+            "_zipper": attr.label(
+                default = Label("@bazel_tools//tools/zip:zipper"),
+                executable = True,
+                cfg = "exec",
+            ),
+        },
+        required_providers = [ThriftInfo],
+        provides = [JavaThriftInfo],
+        toolchains = [str(thrift_toolchain_type), str(java_thrift_toolchain_type), _JAVA_TOOLCHAIN],
+        fragments = ["java"],
+    )
+
+def java_thrift_aspect(name, thrift_toolchain_type = _THRIFT_TOOLCHAIN, java_thrift_toolchain_type = _JAVA_THRIFT_TOOLCHAIN):
+    """Returns an aspect that generates Java with the toolchains of the given types.
+
+    Assign the result to a global in a .bzl file and pass it to java_thrift_library_rule.
+    Each aspect is a variant: it generates into _java_thrift_<name> in each package, so one build
+    can use several thrift compilers. Two aspects with the same name declare the same outputs,
+    and Bazel reports conflicting actions.
+
+    Args:
+        name: the name of the variant, matching [a-z0-9_]+. "java" is reserved for
+            default_java_thrift_aspect.
+        thrift_toolchain_type: the toolchain type of the thrift compiler.
+        java_thrift_toolchain_type: the toolchain type of the Java generator and runtime.
+
+    Returns:
+        An aspect.
+    """
+    error = aspect_name_error(name)
+    if error:
+        fail(error)
+    return _java_thrift_aspect(name, thrift_toolchain_type, java_thrift_toolchain_type)
+
+def _check_toolchain_type(ctx):
+    expected = ctx.attr._java_thrift_toolchain_type.label
+    for dep in ctx.attr.deps:
+        actual = dep[_JavaThriftNodeInfo].java_thrift_toolchain_type
+        if actual != expected:
+            fail("%s was generated by an aspect for the java_thrift toolchain type %s, but this rule resolves %s: pass the same java_thrift_toolchain_type to java_thrift_aspect and java_thrift_library_rule." % (dep.label, actual, expected))
 
 def _java_thrift_library_impl(ctx):
+    _check_toolchain_type(ctx)
     java_info = java_common.merge([dep[JavaThriftInfo].java_info for dep in ctx.attr.deps])
     return [
         DefaultInfo(files = depset(java_info.runtime_output_jars)),
+        OutputGroupInfo(
+            thrift_generated_sources = depset(transitive = [dep[JavaThriftInfo].srcjars for dep in ctx.attr.deps]),
+        ),
         java_info,
     ]
 
-java_thrift_library = rule(
-    implementation = _java_thrift_library_impl,
-    doc = """The Java code for thrift_library targets.
+def java_thrift_library_rule(aspect, java_thrift_toolchain_type):
+    """Returns a java_thrift_library rule that generates Java through the given aspect.
 
-Code is generated and compiled once per thrift_library in the graph, so two java_thrift_library
-targets that reach the same thrift_library share its classes. The classes of a library export
-those of its deps, so code that uses a struct can use the types its fields name.
+    Args:
+        aspect: an aspect from java_thrift_aspect.
+        java_thrift_toolchain_type: the java_thrift_toolchain_type passed to java_thrift_aspect,
+            as a Label. The rule fails in analysis when a dep was generated with another type.
+
+    Returns:
+        A rule.
+    """
+    return rule(
+        implementation = _java_thrift_library_impl,
+        doc = """The Java code for thrift_library targets.
+
+Code is generated and compiled once per thrift_library in the graph, so two targets of the same
+rule that reach the same thrift_library share its classes. The classes of a library export those
+of its deps, so code that uses a struct can use the types its fields name. The runtime of the
+toolchain is not exported: code that uses its classes, such as TSerializer, depends on it itself.
 """,
-    attrs = {
-        "deps": attr.label_list(
-            providers = [ThriftInfo],
-            aspects = [java_thrift_aspect],
-            mandatory = True,
-            allow_empty = False,
-            doc = "The thrift_library targets to generate Java for.",
-        ),
-    },
-    provides = [JavaInfo],
-)
+        attrs = {
+            "_java_thrift_toolchain_type": attr.label(default = java_thrift_toolchain_type),
+            "deps": attr.label_list(
+                providers = [ThriftInfo],
+                aspects = [aspect],
+                mandatory = True,
+                allow_empty = False,
+                doc = "The thrift_library targets to generate Java for.",
+            ),
+        },
+        provides = [JavaInfo],
+    )
+
+default_java_thrift_aspect = _java_thrift_aspect(_DEFAULT_ASPECT_NAME, _THRIFT_TOOLCHAIN, _JAVA_THRIFT_TOOLCHAIN)
+
+java_thrift_library = java_thrift_library_rule(default_java_thrift_aspect, _JAVA_THRIFT_TOOLCHAIN)

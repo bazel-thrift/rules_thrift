@@ -1,10 +1,12 @@
-namespace java e2e.common
+include "length.thrift"
 
-enum Unit {
-  CM = 1,
-  IN = 2,
-}
+namespace java e2e.common
 
 struct Color {
   1: i32 rgb,
+}
+
+struct Stroke {
+  1: Color color,
+  2: length.Length width,
 }
