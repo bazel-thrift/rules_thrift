@@ -542,6 +542,85 @@ def _test_foreign_hint_rejected_impl(env, target):
         matching.str_matches("*CcThriftHintInfo.include_prefix*must be a normalized relative path*"),
     )
 
+def _own_libraries_to_link(target):
+    prefix = "lib%s" % target.label.name
+    return [
+        library
+        for linker_input in target[CcThriftInfo].cc_info.linking_context.linker_inputs.to_list()
+        for library in linker_input.libraries
+        if [archive for archive in [library.static_library, library.pic_static_library] if archive and archive.basename.startswith(prefix)]
+    ]
+
+def _one_archive_of_the_aspect_impl(env, target):
+    built = [
+        output.short_path
+        for action in target.actions
+        if action.mnemonic == "CppArchive"
+        for output in action.outputs.to_list()
+    ]
+    archives = [f.short_path for f in target[CcThriftInfo].archives.to_list()]
+    env.expect.that_collection(archives).has_size(1)
+    env.expect.that_collection(built).contains_at_least(archives)
+    libraries = _own_libraries_to_link(target)
+    env.expect.that_collection(libraries).has_size(1)
+    linked = [
+        archive.short_path
+        for library in libraries
+        for archive in [library.static_library, library.pic_static_library]
+        if archive
+    ]
+    env.expect.that_collection(linked).contains_exactly(built)
+
+def _one_archive_of_the_library_impl(env, target):
+    archives = [f.basename for f in target[DefaultInfo].files.to_list()]
+    env.expect.that_collection(archives).has_size(1)
+    env.expect.that_collection(archives).contains_predicate(matching.str_matches("lib%s_thrift*.a" % target.label.name.removesuffix("_subject")))
+
+def _one_archive_config(force_pic, compilation_mode):
+    return {
+        "//command_line_option:compilation_mode": compilation_mode,
+        "//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS,
+        "//command_line_option:force_pic": force_pic,
+    }
+
+def _one_archive_of_the_library_test(name, force_pic, compilation_mode):
+    util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
+    util.helper_target(cc_thrift_library, name = name + "_subject", deps = [name + "_thrift"])
+    analysis_test(
+        name = name,
+        impl = _one_archive_of_the_library_impl,
+        target = name + "_subject",
+        config_settings = _one_archive_config(force_pic, compilation_mode),
+    )
+
+def _one_archive_of_the_aspect_test(name, force_pic, compilation_mode):
+    util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"])
+    analysis_test(
+        name = name,
+        impl = _one_archive_of_the_aspect_impl,
+        target = name + "_subject",
+        testing_aspect = _ASPECT_ACTIONS,
+        config_settings = _one_archive_config(force_pic, compilation_mode),
+    )
+
+def _test_one_archive(name):
+    _one_archive_of_the_library_test(name, force_pic = False, compilation_mode = "fastbuild")
+
+def _test_one_archive_in_opt(name):
+    _one_archive_of_the_library_test(name, force_pic = False, compilation_mode = "opt")
+
+def _test_one_archive_with_force_pic(name):
+    _one_archive_of_the_library_test(name, force_pic = True, compilation_mode = "opt")
+
+def _test_one_archive_of_the_aspect(name):
+    _one_archive_of_the_aspect_test(name, force_pic = False, compilation_mode = "fastbuild")
+
+def _test_one_archive_of_the_aspect_in_opt(name):
+    _one_archive_of_the_aspect_test(name, force_pic = False, compilation_mode = "opt")
+
+def _test_one_archive_of_the_aspect_with_force_pic(name):
+    _one_archive_of_the_aspect_test(name, force_pic = True, compilation_mode = "opt")
+
 def cc_thrift_aspect_test_suite(name):
     """Declares the analysis tests for the C++ aspect and cc_thrift_library.
 
@@ -576,5 +655,11 @@ def cc_thrift_aspect_test_suite(name):
             _test_two_equal_include_prefixes,
             _test_foreign_hint_parent_prefix,
             _test_foreign_hint_absolute_prefix,
+            _test_one_archive,
+            _test_one_archive_in_opt,
+            _test_one_archive_with_force_pic,
+            _test_one_archive_of_the_aspect,
+            _test_one_archive_of_the_aspect_in_opt,
+            _test_one_archive_of_the_aspect_with_force_pic,
         ],
     )

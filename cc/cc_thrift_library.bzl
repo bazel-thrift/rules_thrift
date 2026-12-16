@@ -181,6 +181,7 @@ def _cc_thrift_aspect_impl(target, ctx):
         disallow_dynamic_library = True,
     )
     library = linking_outputs.library_to_link
+    archive = library.static_library or library.pic_static_library
     sources = depset(
         [(src.path, str(target.label)) for src in info.direct_sources],
         transitive = [dep[_ThriftSourcesInfo].sources for dep in thrift_deps],
@@ -198,7 +199,7 @@ def _cc_thrift_aspect_impl(target, ctx):
             compilation_context = compilation_context,
             linking_context = linking_context,
         ),
-        archives = depset([archive for archive in [library.static_library, library.pic_static_library] if archive]),
+        archives = depset([archive] if archive else []),
         generated_sources = depset(
             [output.tree for output in generated],
             transitive = [dep[CcThriftInfo].generated_sources for dep in thrift_deps],

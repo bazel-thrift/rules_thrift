@@ -23,7 +23,7 @@ CcThriftInfo, _new_cc_thrift_info = provider(
 Every field is required. The constructor checks the type of each field, and fails naming it.""",
     fields = {
         "cc_info": "CcInfo: the headers and archive of this thrift_library, with those of its deps, the runtime and the hints.",
-        "archives": "depset[File]: the static library built for this thrift_library.",
+        "archives": "depset[File]: the static library built for this thrift_library: the non-PIC one, or the PIC one when the toolchain builds no other. Linking reads both from cc_info.",
         "generated_sources": "depset[File]: the generated directory of each .thrift file of this thrift_library and of all its deps.",
     },
     init = _cc_thrift_info_init,
