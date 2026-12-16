@@ -70,6 +70,15 @@ Gazelle can write these targets from `.thrift` files: see [gazelle/README.md](ga
   `strip_include_prefix` names another root: `"."` for the package, a path relative to the
   package, or one that starts with `/` for a path from the repository root.
 - Generated headers follow the `include` path: `<path under the include root>/gen-cpp2/<file>`.
+  A `cc_thrift_hint` with `include_prefix`, in `aspect_hints` of the thrift target, puts them
+  under that directory: `<include_prefix>/<path under the include root>/gen-cpp2/<file>`. It
+  keeps the header paths of an existing C++ code base when the `include` paths are shorter, for
+  example files included by their bare name. At most one hint of a target may set it. Only
+  `include` statements without a directory reach these headers: for an `include` with a
+  directory, thrift1 writes the C++ include from that directory alone, without `include_prefix`,
+  so the build fails for a header that does not exist. Files under a hint include each other by
+  bare name, and the files they include need the same hint and the same path under their include
+  root.
   With an include root of their own, files of different packages can generate the same header
   path. A validation action fails when two libraries do in the closure of one library, or in
   the deps of one `cc_thrift_library`; `--norun_validations` skips it. A C++ target that depends
