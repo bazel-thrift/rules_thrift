@@ -8,7 +8,7 @@ load("//thrift:defs.bzl", "thrift_library")
 
 _TOOLCHAINS = [
     str(Label("//tests/toolchains:fake_thrift_toolchain")),
-    str(Label("//tests/java/no_cc:default_validator_java_thrift_toolchain")),
+    str(Label("//tests/toolchains:fake_java_thrift_toolchain")),
     str(Label("//tests/java/no_cc:java_toolchain_default_definition")),
 ]
 

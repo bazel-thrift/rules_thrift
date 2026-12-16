@@ -16,7 +16,6 @@ _BAD_JAVA_THRIFT_TOOLCHAIN_INFO = {
     "generator_options": ("generator_options_not_list", "a=b"),
     "runtime": ("runtime_not_java_info", struct()),
     "javacopts": ("javacopts_not_list", "-g"),
-    "include_path_validator": ("include_path_validator_not_files_to_run", "validator"),
 }
 
 _PROVIDERS = {
@@ -33,7 +32,6 @@ def _valid_fields(ctx):
         "generator_options": [],
         "runtime": java_info,
         "javacopts": [],
-        "include_path_validator": ctx.attr.validator[DefaultInfo].files_to_run,
     }
 
 def _bad_provider_impl(ctx):
@@ -50,7 +48,6 @@ _bad_provider = rule(
         "case": attr.string(),
         "provider": attr.string(values = _PROVIDERS.keys()),
         "runtime": attr.label(default = "//tests/toolchains:fake_java_runtime", providers = [JavaInfo]),
-        "validator": attr.label(default = "//tests/toolchains:fake_validator", executable = True, cfg = "exec"),
     },
 )
 

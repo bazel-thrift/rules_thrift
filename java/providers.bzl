@@ -24,19 +24,16 @@ Every field is required. The constructor checks the type of each field, and fail
     init = _java_thrift_info_init,
 )
 
-def _java_thrift_toolchain_info_init(*, generator, generator_options, runtime, javacopts, include_path_validator):
+def _java_thrift_toolchain_info_init(*, generator, generator_options, runtime, javacopts):
     _check("JavaThriftToolchainInfo", "generator", generator, "string")
     _check("JavaThriftToolchainInfo", "generator_options", generator_options, "list")
     _check_java_info("JavaThriftToolchainInfo", "runtime", runtime)
     _check("JavaThriftToolchainInfo", "javacopts", javacopts, "list")
-    if not hasattr(include_path_validator, "executable"):
-        fail("JavaThriftToolchainInfo.include_path_validator must be a FilesToRunProvider, got %s %r" % (type(include_path_validator), include_path_validator))
     return {
         "generator": generator,
         "generator_options": generator_options,
         "runtime": runtime,
         "javacopts": javacopts,
-        "include_path_validator": include_path_validator,
     }
 
 JavaThriftToolchainInfo, _new_java_thrift_toolchain_info = provider(
@@ -48,7 +45,6 @@ Every field is required. The constructor checks the type of each field, and fail
         "generator_options": "list[str]: options for every library, before its own generator_options.",
         "runtime": "JavaInfo: what the generated code compiles and runs against. It is a dep of every generated library, not an export.",
         "javacopts": "list[str]: javac flags for the generated sources.",
-        "include_path_validator": "FilesToRunProvider: the exec tool that checks that no include path names two .thrift files.",
     },
     init = _java_thrift_toolchain_info_init,
 )

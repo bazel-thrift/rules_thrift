@@ -97,7 +97,7 @@ def _test_srcjar_and_compile_impl(env, target):
     env.expect.that_collection([f.short_path for f in srcjar.actual.outputs.to_list()]).contains_exactly([
         "tests/java/_java_thrift_java/test_srcjar_and_compile_subject.srcjar",
     ])
-    srcjar.argv().contains_predicate(matching.str_matches("META-INF/rules_thrift/srcjar=*java/private/srcjar_placeholder"))
+    env.expect.that_str(srcjar.actual.argv[0]).contains("singlejar")
     javac = subject.action_named("Javac")
     javac.argv().contains("-Xlint:none")
     javac.inputs().contains_predicate(matching.file_basename_equals("test_srcjar_and_compile_subject.srcjar"))
@@ -195,57 +195,46 @@ def _test_output_group_impl(env, target):
     subject.has_provider(JavaInfo)
     env.expect.that_int(len([action for action in target.actions if action.mnemonic == "Javac"])).equals(0)
 
-def _test_include_path_validation(name):
-    util.helper_target(thrift_library, name = name + "_dep", srcs = ["many/m1.thrift"], strip_include_prefix = "many")
-    util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"], deps = [name + "_dep"])
-    _aspect_test(name, _test_include_path_validation_impl, name + "_subject")
-
-def _test_include_path_validation_impl(env, target):
-    action = env.expect.that_target(target).action_named("ThriftJavaValidateIncludePaths")
-    argv = action.actual.argv
-    env.expect.that_str(argv[0]).contains("tests/toolchains/fake_validator.sh")
-    env.expect.that_collection(argv[argv.index("--sources") - 2:argv.index("--sources")]).contains_exactly([".", "tests/java/many"])
-    env.expect.that_collection(argv[argv.index("--sources") + 1:argv.index("--headers")]).contains_exactly([
-        "tests/java/default.thrift",
-        str(Label("//tests/java:test_include_path_validation_subject")),
-        "tests/java/many/m1.thrift",
-        str(Label("//tests/java:test_include_path_validation_dep")),
-    ])
-    env.expect.that_collection(argv[argv.index("--headers") + 1:]).contains_exactly([])
-    env.expect.that_collection([f.short_path for f in action.actual.inputs.to_list() if f.short_path.endswith(".thrift")]).contains_exactly([])
-    env.expect.that_target(target).output_group("_validation").contains(
-        "tests/java/_java_thrift_java/test_include_path_validation_subject.include_paths",
-    )
-
-def _test_class_path_validation(name):
+def _test_validation(name):
     util.helper_target(thrift_library, name = name + "_base", srcs = ["other.thrift"])
-    util.helper_target(thrift_library, name = name + "_dep", srcs = ["many/m1.thrift"], deps = [name + "_base"])
+    util.helper_target(thrift_library, name = name + "_dep", srcs = ["many/m1.thrift"], strip_include_prefix = "many", deps = [name + "_base"])
     util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"], deps = [name + "_dep"])
-    _aspect_test(name, _test_class_path_validation_impl, name + "_subject")
+    _aspect_test(name, _test_validation_impl, name + "_subject")
 
-def _test_class_path_validation_impl(env, target):
-    action = env.expect.that_target(target).action_named("ThriftJavaValidateClassPaths")
+def _test_validation_impl(env, target):
+    action = env.expect.that_target(target).action_named("ThriftJavaValidate")
     argv = action.actual.argv
-    env.expect.that_str(argv[0]).contains("java/private/validate_class_paths")
-    env.expect.that_str(argv[1]).equals(argv[1].rsplit("/", 1)[0] + "/test_class_path_validation_subject.classes")
-    env.expect.that_str(argv[2]).equals(str(Label("//tests/java:test_class_path_validation_subject")))
-    trees = argv[argv.index("--trees") + 1:argv.index("--manifests")]
+    env.expect.that_str(argv[0]).contains("/bin/java")
+    main = argv.index("rules_thrift.java.Validate")
+    env.expect.that_str(argv[main - 1]).contains("java/private/libvalidate.jar")
+    env.expect.that_str(argv[main + 1]).equals(argv[main + 1].rsplit("/", 1)[0] + "/test_validation_subject.classes")
+    params = argv[main + 2:]
+    env.expect.that_str(params[0]).equals(str(Label("//tests/java:test_validation_subject")))
+    env.expect.that_collection(params[1:params.index("--sources")]).contains_exactly([".", "tests/java/many"])
+    env.expect.that_collection(params[params.index("--sources") + 1:params.index("--trees")]).contains_exactly([
+        "tests/java/default.thrift",
+        str(Label("//tests/java:test_validation_subject")),
+        "tests/java/many/m1.thrift",
+        str(Label("//tests/java:test_validation_dep")),
+        "tests/java/other.thrift",
+        str(Label("//tests/java:test_validation_base")),
+    ])
+    trees = params[params.index("--trees") + 1:params.index("--closures")]
     env.expect.that_collection(trees).has_size(1)
     env.expect.that_collection(trees).contains_predicate(matching.str_endswith(
-        "/bin/tests/java/_java_thrift_java/test_class_path_validation_subject/default/gen",
+        "/bin/tests/java/_java_thrift_java/test_validation_subject/default/gen",
     ))
-    manifests = argv[argv.index("--manifests") + 1:]
-    env.expect.that_collection(manifests).has_size(1)
-    env.expect.that_collection(manifests).contains_predicate(matching.str_endswith(
-        "/bin/tests/java/_java_thrift_java/test_class_path_validation_dep.classes",
+    closures = params[params.index("--closures") + 1:]
+    env.expect.that_collection(closures).has_size(1)
+    env.expect.that_collection(closures).contains_predicate(matching.str_endswith(
+        "/bin/tests/java/_java_thrift_java/test_validation_dep.classes",
     ))
-    env.expect.that_collection([f.short_path for f in action.actual.inputs.to_list() if f.short_path.endswith(".classes") or f.is_directory]).contains_exactly([
-        "tests/java/_java_thrift_java/test_class_path_validation_subject/default/gen",
-        "tests/java/_java_thrift_java/test_class_path_validation_dep.classes",
+    env.expect.that_collection([f.short_path for f in action.actual.inputs.to_list() if f.short_path.endswith(".classes") or f.short_path.endswith(".thrift") or f.is_directory]).contains_exactly([
+        "tests/java/_java_thrift_java/test_validation_subject/default/gen",
+        "tests/java/_java_thrift_java/test_validation_dep.classes",
     ])
     env.expect.that_target(target).output_group("_validation").contains_exactly([
-        "tests/java/_java_thrift_java/test_class_path_validation_subject.include_paths",
-        "tests/java/_java_thrift_java/test_class_path_validation_subject.classes",
+        "tests/java/_java_thrift_java/test_validation_subject.classes",
     ])
 
 def _test_library_class_paths(name):
@@ -256,11 +245,12 @@ def _test_library_class_paths(name):
     _library_test(name, _test_library_class_paths_impl, name + "_subject")
 
 def _test_library_class_paths_impl(env, target):
-    action = env.expect.that_target(target).action_named("ThriftJavaValidateClassPaths")
+    action = env.expect.that_target(target).action_named("ThriftJavaValidate")
     argv = action.actual.argv
-    env.expect.that_str(argv[2]).equals("")
-    env.expect.that_collection(argv[argv.index("--trees") + 1:argv.index("--manifests")]).contains_exactly([])
-    env.expect.that_collection([path.rsplit("/", 1)[1] for path in argv[argv.index("--manifests") + 1:]]).contains_exactly([
+    params = argv[argv.index("rules_thrift.java.Validate") + 2:]
+    env.expect.that_collection(params[:params.index("--trees") + 1]).contains_exactly(["", "--sources", "--trees"]).in_order()
+    env.expect.that_collection(params[params.index("--trees") + 1:params.index("--closures")]).contains_exactly([])
+    env.expect.that_collection([path.rsplit("/", 1)[1] for path in params[params.index("--closures") + 1:]]).contains_exactly([
         "test_library_class_paths_left.classes",
         "test_library_class_paths_right.classes",
     ])
@@ -271,9 +261,7 @@ def _test_library_class_paths_impl(env, target):
     env.expect.that_target(target).output_group("_validation").contains_exactly([
         "tests/java/_java_thrift_library/test_library_class_paths_subject.classes",
         "tests/java/_java_thrift_java/test_library_class_paths_left.classes",
-        "tests/java/_java_thrift_java/test_library_class_paths_left.include_paths",
         "tests/java/_java_thrift_java/test_library_class_paths_right.classes",
-        "tests/java/_java_thrift_java/test_library_class_paths_right.include_paths",
     ])
 
 def _test_single_dep_checks_through_its_aspect(name):
@@ -282,10 +270,9 @@ def _test_single_dep_checks_through_its_aspect(name):
     _library_test(name, _test_single_dep_checks_through_its_aspect_impl, name + "_subject")
 
 def _test_single_dep_checks_through_its_aspect_impl(env, target):
-    env.expect.that_int(len([action for action in target.actions if action.mnemonic == "ThriftJavaValidateClassPaths"])).equals(0)
+    env.expect.that_int(len([action for action in target.actions if action.mnemonic == "ThriftJavaValidate"])).equals(0)
     env.expect.that_target(target).output_group("_validation").contains_exactly([
         "tests/java/_java_thrift_java/test_single_dep_checks_through_its_aspect_thrift.classes",
-        "tests/java/_java_thrift_java/test_single_dep_checks_through_its_aspect_thrift.include_paths",
     ])
 
 def _foreign_rule_impl(ctx):
@@ -335,9 +322,8 @@ def java_thrift_aspect_test_suite(name):
             _test_providers,
             _test_diamond,
             _test_output_group,
-            _test_include_path_validation,
             _test_foreign_rule_shares_outputs,
-            _test_class_path_validation,
+            _test_validation,
             _test_library_class_paths,
             _test_single_dep_checks_through_its_aspect,
         ],

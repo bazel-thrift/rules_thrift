@@ -26,7 +26,6 @@ def _test_fake_java_thrift_impl(env, target):
     env.expect.that_str(java_thrift.generator).equals("java")
     env.expect.that_collection(java_thrift.generator_options).contains_exactly(["generated_annotations=suppress"])
     env.expect.that_collection(java_thrift.javacopts).contains_exactly(["-Xlint:none"])
-    env.expect.that_str(java_thrift.include_path_validator.executable.basename).equals("fake_validator.sh")
     env.expect.that_collection([jar.basename for jar in java_thrift.runtime.compile_jars.to_list()]).contains_exactly(["libfake_java_runtime-hjar.jar"])
 
 def toolchain_test_suite(name):

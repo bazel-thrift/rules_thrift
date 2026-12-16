@@ -9,7 +9,8 @@ load(":providers.bzl", "JavaThriftInfo")
 _THRIFT_TOOLCHAIN = Label("//thrift:toolchain_type")
 _JAVA_THRIFT_TOOLCHAIN = Label("//java:toolchain_type")
 _JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
-_CLASS_PATH_VALIDATOR = Label("//java/private:validate_class_paths")
+_VALIDATOR = Label("//java/private:validate")
+_VALIDATOR_JVM_FLAGS = ["-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-Xshare:auto"]
 _DEFAULT_ASPECT_NAME = "java"
 _ASPECT_NAME_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789_"
 
@@ -30,10 +31,10 @@ _ThriftSourcesInfo = provider(
 def _pair_args(pair):
     return [pair[0], pair[1]]
 
-def _srcjar_entry(file):
+def _srcjar_resource(file):
     if file.is_directory:
         return None
-    return "%s=%s" % (file.tree_relative_path, file.path)
+    return "%s:%s" % (file.path, file.tree_relative_path)
 
 def aspect_name_error(name):
     """Returns why name cannot name a java_thrift_aspect, or "" when it can.
@@ -80,20 +81,22 @@ def _generate(ctx, thrift, java_thrift, info, src):
     )
     return out_tree
 
-def _srcjar(ctx, trees):
+def _srcjar(ctx, java_toolchain, trees):
     srcjar = ctx.actions.declare_file("%s/%s.srcjar" % (_output_dir(ctx), ctx.label.name))
     args = ctx.actions.args()
-    args.add("c")
-    args.add(srcjar)
-    args.add("META-INF/rules_thrift/srcjar=%s" % ctx.file._srcjar_placeholder.path)
-    args.add_all(trees, map_each = _srcjar_entry)
+    args.use_param_file("@%s", use_always = True)
+    args.set_param_file_format("shell")
+    args.add("--output", srcjar)
+    args.add_all(["--compression", "--normalize", "--exclude_build_data"])
+    args.add_all("--resources", trees, map_each = _srcjar_resource)
     ctx.actions.run(
-        executable = ctx.executable._zipper,
+        executable = java_toolchain.single_jar,
         arguments = [args],
-        inputs = trees + [ctx.file._srcjar_placeholder],
+        inputs = trees,
         outputs = [srcjar],
         mnemonic = "ThriftJavaSrcJar",
         progress_message = "Packing generated Java of %{label}",
+        toolchain = _JAVA_TOOLCHAIN,
     )
     return srcjar
 
@@ -113,44 +116,33 @@ def _thrift_deps(target, ctx):
             fail("%s provides ThriftInfo but the Java aspect did not visit it: its rule must declare provides = [ThriftInfo]" % dep.label)
     return thrift_deps
 
-def _validate_include_paths(ctx, java_thrift, info, sources):
-    output = ctx.actions.declare_file("%s/%s.include_paths" % (_output_dir(ctx), ctx.label.name))
-    output_arg = ctx.actions.args()
-    output_arg.add(output)
-    args = ctx.actions.args()
-    args.use_param_file("%s", use_always = True)
-    args.set_param_file_format("multiline")
-    args.add_all(info.transitive_include_roots)
-    args.add("--sources")
-    args.add_all(sources, map_each = _pair_args)
-    args.add("--headers")
-    ctx.actions.run(
-        executable = java_thrift.include_path_validator,
-        arguments = [output_arg, args],
-        outputs = [output],
-        mnemonic = "ThriftJavaValidateIncludePaths",
-        progress_message = "Checking include paths of %{label}",
-    )
-    return output
-
-def _validate_class_paths(ctx, validator, output, owner, trees, dep_closures):
-    output_arg = ctx.actions.args()
-    output_arg.add(output)
+def _validate(ctx, output, owner, include_roots, sources, trees, dep_closures):
+    java_runtime = ctx.toolchains[_JAVA_TOOLCHAIN].java.java_runtime
+    validator = ctx.attr._validator[JavaInfo].runtime_output_jars
+    jvm_args = ctx.actions.args()
+    jvm_args.add_all(_VALIDATOR_JVM_FLAGS)
+    jvm_args.add_joined("-cp", validator, join_with = ctx.configuration.host_path_separator)
+    jvm_args.add("rules_thrift.java.Validate")
+    jvm_args.add(output)
     args = ctx.actions.args()
     args.use_param_file("%s", use_always = True)
     args.set_param_file_format("multiline")
     args.add(owner)
+    args.add_all(include_roots)
+    args.add("--sources")
+    args.add_all(sources, map_each = _pair_args)
     args.add("--trees")
     args.add_all(trees, expand_directories = False)
-    args.add("--manifests")
+    args.add("--closures")
     args.add_all(dep_closures)
     ctx.actions.run(
-        executable = validator,
-        arguments = [output_arg, args],
-        inputs = trees + dep_closures,
+        executable = java_runtime.java_executable_exec_path,
+        arguments = [jvm_args, args],
+        inputs = depset(trees + dep_closures + validator, transitive = [java_runtime.files]),
         outputs = [output],
-        mnemonic = "ThriftJavaValidateClassPaths",
-        progress_message = "Checking generated Java classes of %{label}",
+        mnemonic = "ThriftJavaValidate",
+        progress_message = "Checking include paths and generated Java classes of %{label}",
+        toolchain = _JAVA_TOOLCHAIN,
     )
 
 def _java_thrift_aspect_impl(target, ctx):
@@ -160,13 +152,14 @@ def _java_thrift_aspect_impl(target, ctx):
     java_thrift = ctx.toolchains[ctx.attr._java_thrift_toolchain_type.label].java_thrift
 
     trees = [_generate(ctx, thrift, java_thrift, info, src) for src in info.direct_sources]
-    srcjar = _srcjar(ctx, trees)
+    java_toolchain = ctx.toolchains[_JAVA_TOOLCHAIN].java
+    srcjar = _srcjar(ctx, java_toolchain, trees)
     dep_java_infos = [dep[JavaThriftInfo].java_info for dep in thrift_deps]
     java_info = java_common.compile(
         ctx,
         source_jars = [srcjar],
         output = ctx.actions.declare_file("%s/lib%s.jar" % (_output_dir(ctx), ctx.label.name)),
-        java_toolchain = ctx.toolchains[_JAVA_TOOLCHAIN].java,
+        java_toolchain = java_toolchain,
         deps = dep_java_infos + [java_thrift.runtime],
         exports = dep_java_infos,
         javac_opts = java_thrift.javacopts,
@@ -177,20 +170,20 @@ def _java_thrift_aspect_impl(target, ctx):
         transitive = [dep[_ThriftSourcesInfo].sources for dep in thrift_deps],
     )
     class_closure = ctx.actions.declare_file("%s/%s.classes" % (_output_dir(ctx), ctx.label.name))
-    _validate_class_paths(
+    _validate(
         ctx,
-        ctx.executable._class_path_validator,
         class_closure,
         str(target.label),
+        info.transitive_include_roots,
+        sources,
         trees,
         [dep[_JavaThriftNodeInfo].class_closure for dep in thrift_deps],
     )
-    validations = [_validate_include_paths(ctx, java_thrift, info, sources), class_closure]
 
     return [
         _ThriftSourcesInfo(sources = sources),
         _JavaThriftNodeInfo(class_closure = class_closure),
-        OutputGroupInfo(_validation = depset(validations)),
+        OutputGroupInfo(_validation = depset([class_closure])),
         JavaThriftInfo(
             java_info = java_info,
             srcjars = depset([srcjar], transitive = [dep[JavaThriftInfo].srcjars for dep in thrift_deps]),
@@ -204,21 +197,12 @@ def _java_thrift_aspect(name, thrift_toolchain_type, java_thrift_toolchain_type)
         attr_aspects = ["deps"],
         attrs = {
             "_aspect_name": attr.string(default = name),
-            "_class_path_validator": attr.label(
-                default = _CLASS_PATH_VALIDATOR,
-                executable = True,
-                cfg = "exec",
-            ),
             "_java_thrift_toolchain_type": attr.label(default = java_thrift_toolchain_type),
-            "_srcjar_placeholder": attr.label(
-                default = Label("//java/private:srcjar_placeholder"),
-                allow_single_file = True,
-            ),
             "_thrift_toolchain_type": attr.label(default = thrift_toolchain_type),
-            "_zipper": attr.label(
-                default = Label("@bazel_tools//tools/zip:zipper"),
-                executable = True,
+            "_validator": attr.label(
+                default = _VALIDATOR,
                 cfg = "exec",
+                providers = [JavaInfo],
             ),
         },
         required_providers = [ThriftInfo],
@@ -253,11 +237,12 @@ def _java_thrift_library_impl(ctx):
     validations = []
     if len(ctx.attr.deps) > 1:
         output = ctx.actions.declare_file("_java_thrift_library/%s.classes" % ctx.label.name)
-        _validate_class_paths(
+        _validate(
             ctx,
-            ctx.executable._class_path_validator,
             output,
             "",
+            [],
+            depset(),
             [],
             [dep[_JavaThriftNodeInfo].class_closure for dep in ctx.attr.deps],
         )
@@ -290,14 +275,15 @@ rule that reach the same thrift_library share its classes. The classes of a libr
 of its deps, so code that uses a struct can use the types its fields name. The runtime of the
 toolchain is not exported: code that uses its classes, such as TSerializer, depends on it itself.
 No two libraries in the closure of a thrift_library, or of the deps of one java_thrift_library,
-may generate the same Java file, which would put two classes with one name on the classpath: a
-validation action checks it, and --norun_validations skips it.
+may generate the same Java file, which would put two classes with one name on the classpath, and
+no include path may name two .thrift files of a closure: a validation action checks both, and
+--norun_validations skips it.
 """,
         attrs = {
-            "_class_path_validator": attr.label(
-                default = _CLASS_PATH_VALIDATOR,
-                executable = True,
+            "_validator": attr.label(
+                default = _VALIDATOR,
                 cfg = "exec",
+                providers = [JavaInfo],
             ),
             "deps": attr.label_list(
                 providers = [ThriftInfo],
@@ -308,6 +294,7 @@ validation action checks it, and --norun_validations skips it.
             ),
         },
         provides = [JavaInfo],
+        toolchains = [_JAVA_TOOLCHAIN],
     )
 
 default_java_thrift_aspect = _java_thrift_aspect(_DEFAULT_ASPECT_NAME, _THRIFT_TOOLCHAIN, _JAVA_THRIFT_TOOLCHAIN)

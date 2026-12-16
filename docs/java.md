@@ -19,8 +19,9 @@ rule that reach the same thrift_library share its classes. The classes of a libr
 of its deps, so code that uses a struct can use the types its fields name. The runtime of the
 toolchain is not exported: code that uses its classes, such as TSerializer, depends on it itself.
 No two libraries in the closure of a thrift_library, or of the deps of one java_thrift_library,
-may generate the same Java file, which would put two classes with one name on the classpath: a
-validation action checks it, and --norun_validations skips it.
+may generate the same Java file, which would put two classes with one name on the classpath, and
+no include path may name two .thrift files of a closure: a validation action checks both, and
+--norun_validations skips it.
 
 **ATTRIBUTES**
 
@@ -38,8 +39,7 @@ validation action checks it, and --norun_validations skips it.
 <pre>
 load("@rules_thrift//java:defs.bzl", "java_thrift_toolchain")
 
-java_thrift_toolchain(<a href="#java_thrift_toolchain-name">name</a>, <a href="#java_thrift_toolchain-generator">generator</a>, <a href="#java_thrift_toolchain-generator_options">generator_options</a>, <a href="#java_thrift_toolchain-include_path_validator">include_path_validator</a>, <a href="#java_thrift_toolchain-javacopts">javacopts</a>,
-                      <a href="#java_thrift_toolchain-runtime">runtime</a>)
+java_thrift_toolchain(<a href="#java_thrift_toolchain-name">name</a>, <a href="#java_thrift_toolchain-generator">generator</a>, <a href="#java_thrift_toolchain-generator_options">generator_options</a>, <a href="#java_thrift_toolchain-javacopts">javacopts</a>, <a href="#java_thrift_toolchain-runtime">runtime</a>)
 </pre>
 
 Declares Java code generation. Register it with a toolchain() of type @rules_thrift//java:toolchain_type.
@@ -52,7 +52,6 @@ Declares Java code generation. Register it with a toolchain() of type @rules_thr
 | <a id="java_thrift_toolchain-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="java_thrift_toolchain-generator"></a>generator |  The compiler's --gen name.   | String | optional |  `"java"`  |
 | <a id="java_thrift_toolchain-generator_options"></a>generator_options |  Generator options for every library, for example generated_annotations=suppress.   | List of strings | optional |  `[]`  |
-| <a id="java_thrift_toolchain-include_path_validator"></a>include_path_validator |  Checks that no include path names two .thrift files. The default builds from source with the C++ toolchain of the execution platform; set a prebuilt one where there is none. It runs as <tool> <output> <param file>, see the README.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rules_thrift//cc/private:validate_include_paths"`  |
 | <a id="java_thrift_toolchain-javacopts"></a>javacopts |  javac flags for the generated sources.   | List of strings | optional |  `[]`  |
 | <a id="java_thrift_toolchain-runtime"></a>runtime |  The libraries the generated code uses, such as org.apache.thrift:libthrift. Each generated library compiles against them, but does not export them: code that uses their classes depends on them itself.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
 
@@ -86,7 +85,7 @@ Every field is required. The constructor checks the type of each field, and fail
 <pre>
 load("@rules_thrift//java:defs.bzl", "JavaThriftToolchainInfo")
 
-JavaThriftToolchainInfo(*, <a href="#JavaThriftToolchainInfo-generator">generator</a>, <a href="#JavaThriftToolchainInfo-generator_options">generator_options</a>, <a href="#JavaThriftToolchainInfo-runtime">runtime</a>, <a href="#JavaThriftToolchainInfo-javacopts">javacopts</a>, <a href="#JavaThriftToolchainInfo-include_path_validator">include_path_validator</a>)
+JavaThriftToolchainInfo(*, <a href="#JavaThriftToolchainInfo-generator">generator</a>, <a href="#JavaThriftToolchainInfo-generator_options">generator_options</a>, <a href="#JavaThriftToolchainInfo-runtime">runtime</a>, <a href="#JavaThriftToolchainInfo-javacopts">javacopts</a>)
 </pre>
 
 How to generate and compile Java from thrift.
@@ -101,7 +100,6 @@ Every field is required. The constructor checks the type of each field, and fail
 | <a id="JavaThriftToolchainInfo-generator_options"></a>generator_options | list[str]: options for every library, before its own generator_options. |
 | <a id="JavaThriftToolchainInfo-runtime"></a>runtime | JavaInfo: what the generated code compiles and runs against. It is a dep of every generated library, not an export. |
 | <a id="JavaThriftToolchainInfo-javacopts"></a>javacopts | list[str]: javac flags for the generated sources. |
-| <a id="JavaThriftToolchainInfo-include_path_validator"></a>include_path_validator | FilesToRunProvider: the exec tool that checks that no include path names two .thrift files. |
 
 
 <a id="java_thrift_aspect"></a>

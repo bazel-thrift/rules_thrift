@@ -68,7 +68,6 @@ java_library(
 java_thrift_toolchain(
     name = "fake_java_thrift",
     generator_options = ["generated_annotations=suppress"],
-    include_path_validator = ":fake_validator",
     javacopts = ["-Xlint:none"],
     runtime = [":fake_java_runtime"],
     visibility = ["//tests/toolchains:__subpackages__"],

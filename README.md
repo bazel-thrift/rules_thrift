@@ -167,19 +167,23 @@ has through `bazel_tools`, so `rules_thrift` asks for no newer version than Baze
 - An aspect generates each `.thrift` file into its own directory, packs the files of a
   `thrift_library` into one source jar and compiles it with `java_common.compile`, once per
   `thrift_library` however many targets reach it. Its jar exports the jars of its thrift deps. A
-  library whose files generate no class, such as one with only typedefs, gets an empty jar; its
-  source jar holds only `META-INF/rules_thrift/srcjar`, an empty entry that zipper needs.
+  library whose files generate no class, such as one with only typedefs, gets an empty jar.
 - The runtime of the toolchain is a dep of every generated jar, not an export: code that uses its
   classes, such as `TSerializer`, depends on it itself.
 - `java_thrift_aspect(name, ...)` and `java_thrift_library_rule(aspect)` make variants under
   `_java_thrift_<name>`; the default one is `java`. Unlike `cc_thrift_library_rule`, the rule takes
-  no toolchain type: it resolves no toolchain, since its only validation needs none.
-- Two validation actions run on the closure of each library: `ThriftJavaValidateIncludePaths`, with
-  the `include_path_validator` of `java_thrift_toolchain` (the C++ one by default), and
-  `ThriftJavaValidateClassPaths`, which fails when two `thrift_library` targets generate the same
+  no toolchain type: its only toolchain is the Java one, for the validation of its deps.
+- One validation action, `ThriftJavaValidate`, runs per library. It fails when an include path
+  names two `.thrift` files of the closure, and when two `thrift_library` targets generate the same
   Java file, as two `.thrift` files with the same `namespace java` and type name do. Without it the
-  classpath would hold two classes with one name, and the first jar would win. `java_thrift_library`
-  also checks the union of its deps. `--norun_validations` skips both.
+  classpath would hold two classes with one name, and the first jar would win. Each action writes
+  the Java files of the closure of its library, so it reads only the outputs of its direct deps.
+  `java_thrift_library` also checks the union of its deps. `--norun_validations` skips it.
+- The rules add no C++ tool to a Java build: the generated files go into the source jar with the
+  `singlejar` of the Java toolchain, and the validator is a jar that runs on its Java runtime. So
+  wherever `java_library` builds, `java_thrift_library` does too, given a thrift compiler. The
+  default Java toolchain of `rules_java` still resolves a C++ toolchain in analysis, for its
+  `proguard_allowlister`.
 
 `e2e/java` builds the Apache Thrift compiler, uses `libthrift`, and runs `expect_failures.sh` for
 the duplicate classes.
@@ -190,7 +194,7 @@ the duplicate classes.
 |---|---|---|
 | `@rules_thrift//thrift:toolchain_type` | `thrift_toolchain` | The compiler, its flags, data and environment |
 | `@rules_thrift//cc:toolchain_type` | `cc_thrift_toolchain` | Generator, its options, the runtime `CcInfo`, compile flags and the include path validator |
-| `@rules_thrift//java:toolchain_type` | `java_thrift_toolchain` | Generator, its options, the runtime `JavaInfo`, javac flags and the include path validator |
+| `@rules_thrift//java:toolchain_type` | `java_thrift_toolchain` | Generator, its options, the runtime `JavaInfo` and javac flags |
 
 The rules do not depend on a particular compiler. `e2e/fbthrift` registers the `thrift1`
 compiler and `protocol` runtime of the `fbthrift` module:
