@@ -12,6 +12,6 @@ bzl_library(
     srcs = ["binding.bzl"],
     visibility = [
         "//python:__pkg__",
-        "//tests/python:__pkg__",
+        "//python/private/tests:__pkg__",
     ],
 )

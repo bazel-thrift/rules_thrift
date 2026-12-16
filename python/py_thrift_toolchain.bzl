@@ -36,8 +36,9 @@ Python provider.""",
         "pyi_generator": attr.string(
             default = "",
             doc = """Optional second --gen name that generates .pyi type stubs, for example mstch_pyi.
-When empty, no second compiler invocation runs and PyThriftInfo.generated_stubs is empty, while
-the per-node stub stager still scans direct generated_sources for any .pyi files emitted alongside .py.""",
+When empty, a single ThriftPyGen action writes both staged .py and .pyi trees from one compiler
+pass (scanning for any .pyi files emitted alongside .py, or writing an empty directory when none
+are emitted). When set, ThriftPyiGen runs lazily only when type stubs are requested.""",
         ),
         "pyi_generator_options": attr.string_list(
             doc = "Generator options for pyi_generator, before each library's own generator_options.",
@@ -58,18 +59,18 @@ the per-node stub stager still scans direct generated_sources for any .pyi files
   parent namespace still compose while non-empty leaf __init__.py / __init__.pyi files are kept
   (a parent namespace that defines its own types will shadow child subpackages in separate trees).
 - "none": keep every generated __init__.py and __init__.pyi file verbatim; if two thrift_library
-  targets in a closure emit the same __init__.py or __init__.pyi path, validation reports a
-  collision.""",
+  targets in a closure emit the same __init__.py or __init__.pyi path, or one shadows another
+  under the same package prefix, validation reports an error.""",
         ),
         "stager": attr.label(
             default = "//python/private:stage_py_thrift",
             executable = True,
             cfg = "exec",
-            doc = """Stages each thrift_library's direct generated outputs into .py and .pyi trees with
-module manifests, applies init_file_policy, copies a single direct tree for cross-repo fallback
-when needed, and validates dependency coverage and cross-tree module collisions. The default
-builds from source with the execution platform's C++ toolchain (POSIX: Linux and macOS); override
-with a prebuilt tool where needed.""",
+            doc = """Runs the Thrift compiler into a temporary directory and writes each
+thrift_library's staged .py/.pyi tree and module manifest directly, copies a single direct tree for
+cross-repo fallback when needed, and performs linear closure validation (coverage, exact module
+collisions, and cross-owner package shadowing). The default builds from source with the execution
+platform's C++ toolchain (POSIX: Linux and macOS); override with a prebuilt tool where needed.""",
         ),
         "include_path_validator": attr.label(
             default = "//cc/private:validate_include_paths",

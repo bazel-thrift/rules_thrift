@@ -48,6 +48,12 @@ page.
   with Bazel 8; with Bazel 9 the `rules_cc` graph itself needs 1.8.
 - The Gazelle extension, a module of its own in `gazelle/`, needs Bazel 8.2.0 or later: its
   `rules_go` 0.66.0 does not load on 8.0 and 8.1.
+- A C++ toolchain on the execution platform is required for Python rules as well as C++ rules when
+  using the default `py_thrift_toolchain`, because its default `stager`
+  (`@rules_thrift//python/private:stage_py_thrift`) and `include_path_validator`
+  (`@rules_thrift//cc/private:validate_include_paths`) are compiled from C++ source (POSIX: Linux
+  and macOS). Consumers without an exec C++ toolchain can override both attributes with prebuilt
+  executables.
 
 ## API
 
@@ -55,7 +61,7 @@ page.
 |---|---|---|
 | `@rules_thrift//thrift:defs.bzl` | `thrift_library`, `thrift_toolchain`, `ThriftInfo`, `ThriftToolchainInfo` | [docs/thrift.md](docs/thrift.md) |
 | `@rules_thrift//cc:defs.bzl` | `cc_thrift_library`, `cc_thrift_hint`, `cc_thrift_toolchain`, `cc_thrift_aspect`, `cc_thrift_library_rule`, `default_cc_thrift_aspect`, `CcThriftInfo`, `CcThriftHintInfo`, `CcThriftToolchainInfo` | [docs/cc.md](docs/cc.md) |
-| `@rules_thrift//python:defs.bzl` | `make_py_thrift_library`, `py_thrift_toolchain`, `py_thrift_aspect`, `py_thrift_sources_rule`, `default_py_thrift_aspect`, `default_py_thrift_sources`, `PyThriftInfo`, `PyThriftToolchainInfo` | [docs/python.md](docs/python.md) |
+| `@rules_thrift//python:defs.bzl` | `make_py_thrift_library`, `py_thrift_toolchain`, `py_thrift_aspect`, `py_thrift_sources_rule`, `py_thrift_closure_aspect`, `py_thrift_closure_test`, `default_py_thrift_aspect`, `default_py_thrift_sources`, `PyThriftInfo`, `PyThriftToolchainInfo` | [docs/python.md](docs/python.md) |
 | `@rules_thrift//python:extensions.bzl` | `python` (Bzlmod binding extension) | [docs/python_extensions.md](docs/python_extensions.md) |
 
 The references are generated from the docstrings with Stardoc: `bazel run //docs:update`
@@ -278,20 +284,24 @@ runfiles alongside `.py` modules.
 
 ### Staging model, namespaces, and trade-offs
 
-- **Per-`thrift_library` compilation and staging (O(N), zero transitive copies):** `ThriftPyGen`
-  (and `ThriftPyiGen` when `pyi_generator` is set on `py_thrift_toolchain`) and per-node staging
-  (`ThriftPyStage` / `ThriftPyiStage` / `ThriftPyInlineStage`, lazy so Bazel only executes the
-  mode consumed) run once per `thrift_library` inside `py_thrift_aspect`. In a same-repository
-  `py_thrift_library`, the bridge forwards that single staged tree directly with zero copy actions
-  and sets `imports` to the aspect's output directory (same package or relative `../...`). The
-  consumer's `py_library` composes transitive trees and stubs through `deps`, so in a chain of N
-  libraries of B bytes each, staging copies O(N * B) bytes total instead of O(N^2 * B), and in a
-  diamond graph `common` is compiled once, staged once, and placed on `sys.path` once.
+- **Fused per-`thrift_library` compile and stage (1 action, 1 set of blobs):** Inside
+  `py_thrift_aspect`, `stager` invokes the Thrift compiler into a temporary directory inside the
+  sandbox and writes the staged per-node tree and sorted module `.manifest` directly, deleting the
+  raw temporary output before exiting. When `pyi_generator` is empty (single-pass compilers such
+  as Apache Thrift), a single `ThriftPyGen` action writes both the `.py` and `.pyi` staged trees
+  and manifests in one pass (an empty `.pyi` directory costs zero file blobs in CAS). When
+  `pyi_generator` is set, `ThriftPyiGen` runs lazily only when stubs are requested. Inline mode
+  (`type_deps_attr = None`) uses a lazy `ThriftPyInlineGen` action. In a same-repository
+  `py_thrift_library`, the bridge forwards that staged tree directly with zero copy actions and
+  sets `imports` to the aspect's output directory (same package or relative `../...`). The
+  consumer's `py_library` composes transitive trees and stubs through `deps`, so staged output
+  scales linearly (`O(N * B)`) instead of quadratically (`O(N^2 * B)`), and in a diamond graph
+  `common` is compiled once, stored once, and placed on `sys.path` once.
 - **External-repository fallback and aliases:** Because `rules_py` forbids `imports` that climb
   above the repository root, if a `py_thrift_library` wraps a `thrift_library` from another
   repository directly (instead of depending on a `py_thrift_library` defined in that repository),
-  the bridge performs an O(1) `ThriftPyCopyDirect` of only that single node's staged tree into
-  `_py_thrift/<name>/<mode>`. Passing an `alias` as `thrift` fails in analysis pointing to the
+  the bridge copies only that node's staged tree into `_py_thrift/<name>/<mode>`
+  (`ThriftPyCopyDirect`). Passing an `alias` as `thrift` fails in analysis pointing to the
   resolved `thrift_library` label so `imports` never silently drift.
 - **PEP 420 namespaces and `init_file_policy`:** `py_thrift_toolchain.init_file_policy` controls
   how generated `__init__.py` and `__init__.pyi` files are staged (the same rule applies to both
@@ -307,26 +317,45 @@ runfiles alongside `.py` modules.
     `__init__.py` will shadow child subpackages (`namespace py acme.alpha`) in separate trees.
   - `"none"`: choose when every generated `__init__.py` and `__init__.pyi` must be kept verbatim
     (for example single-tree or legacy packages relying on generated init modules). If two
-    `thrift_library` targets in a closure emit the same `__init__.py` or `__init__.pyi` path,
-    validation fails as a collision.
+    `thrift_library` targets in a closure emit the same `__init__.py` or `__init__.pyi` path, or
+    one shadows another under the same package prefix, validation fails.
   Non-Python artifacts such as Apache Thrift's `*-remote` scripts are always excluded.
-- **Dependency coverage and cross-tree collisions (`ThriftPyValidate`):** Each per-node stage
-  writes a small sorted `.manifest` listing the staged module paths. A `_validation` action
-  (`ThriftPyValidate`, skippable with `--norun_validations`) walks `py_thrift_library` `deps` via
-  an internal `srcs`/`deps` aspect (without referencing `PyInfo`) and fails the build if:
-  - any transitive `thrift_library` of `thrift` is not covered by a `py_thrift_library` in `deps`;
+- **Linear closure validation (`ThriftPyValidate`) and package shadowing:** Each
+  `py_thrift_library` writes a compact `.closure` summary from its own direct `.manifest` and the
+  `.closure` files of its direct `deps` (an internal `srcs`/`deps` aspect stops at each
+  `py_thrift_library` boundary, without referencing `PyInfo`). Each `ThriftPyValidate` action
+  (`_validation`, skippable with `--norun_validations`) therefore reads only direct inputs
+  (`O(N + E)` across the graph) and fails the build if:
+  - any direct `thrift_library` dep of `thrift` is not covered by a `py_thrift_library` in `deps`
+    (transitively sound by induction);
   - any two distinct `thrift_library` targets in the closure generate the same Python module path
-    (including `__init__.py` / `__init__.pyi` under `"none"`).
-  Two unrelated `py_thrift_library` targets joined only at an external `py_test` or `py_binary`
-  are outside `py_thrift_library`'s graph and still resolve to the first matching entry on
-  `sys.path`.
+    (including `__init__.py` / `__init__.pyi` under `"none"`);
+  - one owner generates `X.py` or `X/__init__.py` (or the `.pyi` equivalent) while another owner
+    generates any module under `X/` (cross-owner package shadowing).
+- **Opt-in aggregated closure checks (`py_thrift_closure_aspect` and `py_thrift_closure_test`):**
+  Default `ThriftPyValidate` checks the closure of each `py_thrift_library` and not unrelated
+  `py_thrift_library` targets joined only at a downstream `py_test` or `py_binary`. To validate
+  those aggregated closures as well (catching both exact collisions and cross-owner package
+  shadowing), run the opt-in aspect on any target:
+
+  ```sh
+  bazel build --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect --output_groups=+_validation //path/to:target
+  ```
+
+  or declare an explicit `py_thrift_closure_test(name = "...", deps = [...])` target.
+- **Analysis and validation notes for large monorepos:**
+  - The internal dependency aspect used by `py_thrift_library` and `py_thrift_closure_aspect`
+    traverses `srcs` and `deps` of Python targets (including third-party packages and filegroups)
+    until it hits a `py_thrift_library` boundary.
+  - When both `cc_thrift_aspect` and `py_thrift_aspect` visit the same `thrift_library`,
+    `ThriftPyValidateIncludePaths` runs alongside `ThriftCcValidateIncludePaths` so Python-only
+    builds still check ambiguous include paths without depending on C++ actions.
 - **Apache Thrift 0.22.0 and `.pyi` stubs:** Apache Thrift's `--gen py:enum,type_hints` emits
   inline PEP 484 annotations inside `.py` files and emits no `.pyi` files. When `pyi_generator`
-  is empty on `py_thrift_toolchain`, `PyThriftInfo.generated_stubs` is empty; runtime builds do
-  not execute `ThriftPyiStage`, while type-checking consumers requesting the stub tree still scan
-  direct `generated_sources` for any `.pyi` files emitted alongside `.py` by a single-pass
-  compiler. Compilers with a separate stub generator (such as `fbthrift`'s `mstch_pyi`) set
-  `pyi_generator` on `py_thrift_toolchain`.
+  is empty on `py_thrift_toolchain`, the single `ThriftPyGen` pass emits the `.py` tree and an
+  empty `.pyi` directory (zero file blobs); compilers with a separate stub generator (such as
+  `fbthrift`'s `mstch_pyi`) set `pyi_generator` on `py_thrift_toolchain`, keeping `ThriftPyiGen`
+  lazy so runtime builds never invoke it.
 - **Bytecode precompilation:** Generated outputs are directory (tree) artifacts. In
   `rules_python`, directory `srcs` skip `.pyc` precompilation and rely on `DefaultInfo.runfiles`
   (populated by `rules_thrift`'s bridge rule).
@@ -337,10 +366,11 @@ runfiles alongside `.py` modules.
   in `MODULE.bazel`, requiring Bazel 8.4+) and `e2e/py_rules_py` (`rules_py` 2.0.0-rc0, Bazel
   8.6.0+) run the same `.thrift` schemas and `py_test` suite against Apache Thrift 0.22.0 on
   Bazel 8.6.0, 8.x, and 9.x, verify via `bazel mod graph` that `rules_thrift` pulls neither
-  Python ruleset into the other workspace, and verify via `aquery` that the 3-node diamond runs
-  exactly 3 `ThriftPyGen`, 3 `ThriftPyStage`, and 0 `ThriftPyCopyDirect` actions. `rules_thrift`
-  itself (including `//python/...` and `//tests/python/...`) passes on Bazel 8.0.0
-  (`--config=floor`).
+  Python ruleset into the other workspace, verify via `aquery` that the 3-node diamond runs
+  exactly 3 `ThriftPyGen`, 0 separate `ThriftPyStage`, and 0 `ThriftPyCopyDirect` actions, and
+  exercise both `py_thrift_closure_aspect` and `py_thrift_closure_test` on collisions and
+  cross-owner package shadowing. `rules_thrift` itself (including `//python/...` and
+  `//tests/python/...`) passes on Bazel 8.0.0 (`--config=floor`).
 
 ## Sandboxing and remote execution
 

@@ -8,8 +8,8 @@ load("//python/private:binding.bzl", "resolve_bindings")
 _BindingResultInfo = provider(
     doc = "Carries resolved binding keys for analysis tests.",
     fields = {
-        "names": "list[str]",
         "bzl_by_name": "dict[str, str]",
+        "names": "list[str]",
     },
 )
 

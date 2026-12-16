@@ -1,4 +1,4 @@
-"""Analysis and unit tests for the Python thrift aspect, per-node staging, and macro factory."""
+"""Analysis and unit tests for the Python thrift aspect, fused compile-stage, closure validation, and macro factory."""
 
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
@@ -9,6 +9,8 @@ load(
     "default_py_thrift_aspect",
     "make_py_thrift_library",
     "py_thrift_aspect",
+    "py_thrift_closure_aspect",
+    "py_thrift_closure_test",
     "py_thrift_sources_rule",
 )
 load("//python:py_thrift_library.bzl", "aspect_name_error")
@@ -33,6 +35,7 @@ _DUAL_TOOLCHAINS = [
 ]
 
 _ASPECT_ACTIONS = util.make_testing_aspect(aspects = [default_py_thrift_aspect])
+_CLOSURE_ASPECT_ACTIONS = util.make_testing_aspect(aspects = [py_thrift_closure_aspect])
 
 _ALT_TOOLCHAIN_TYPE = Label("//tests/python:alt_toolchain_type")
 _ALT_ASPECT = py_thrift_aspect(name = "alt", py_thrift_toolchain_type = _ALT_TOOLCHAIN_TYPE)
@@ -88,56 +91,32 @@ def _aspect_test(name, impl, target, toolchains = _FAKE_TOOLCHAINS, expect_failu
         expect_failure = expect_failure,
     )
 
-def _flag_values(action, flag):
-    argv = action.actual.argv
-    return [argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == flag]
-
 def _test_aspect_single_pass(name):
     util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"])
     _aspect_test(name, _test_aspect_single_pass_impl, name + "_subject")
 
 def _test_aspect_single_pass_impl(env, target):
     action = env.expect.that_target(target).action_named("ThriftPyGen")
-    action.contains_flag_values([("--gen", "py:enum,type_hints")])
-    env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["."])
-    out = _flag_values(action, "-out")
-    env.expect.that_collection(out).has_size(1)
-    env.expect.that_collection(out).contains_predicate(matching.str_endswith(
-        "/bin/tests/python/_py_thrift_py/test_aspect_single_pass_subject/gen/tests/python/default/py",
-    ))
+    env.expect.that_str(action.actual.argv[0]).contains("tests/toolchains/fake_stager.sh")
+    env.expect.that_str(action.actual.argv[1]).equals("compile-stage")
+    outputs = [f.short_path for f in action.actual.outputs.to_list()]
+    env.expect.that_collection(outputs).contains_exactly([
+        "tests/python/_py_thrift_py/test_aspect_single_pass_subject/py",
+        "tests/python/_py_thrift_py/test_aspect_single_pass_subject/py.manifest",
+        "tests/python/_py_thrift_py/test_aspect_single_pass_subject/pyi",
+        "tests/python/_py_thrift_py/test_aspect_single_pass_subject/pyi.manifest",
+    ])
     pyi_actions = [a for a in target.actions if a.mnemonic == "ThriftPyiGen"]
     env.expect.that_collection(pyi_actions).has_size(0)
-    stage_py = [a for a in target.actions if a.mnemonic == "ThriftPyStage" and a.argv[2] == "py"]
-    env.expect.that_collection(stage_py).has_size(1)
-    env.expect.that_str(stage_py[0].argv[1]).equals("stage")
-    env.expect.that_str(stage_py[0].argv[3]).equals("all")
+    stage_actions = [a for a in target.actions if a.mnemonic == "ThriftPyStage"]
+    env.expect.that_collection(stage_actions).has_size(0)
     info = target[PyThriftInfo]
     env.expect.that_collection([f.short_path for f in info.generated_sources.to_list()]).contains_exactly([
-        "tests/python/_py_thrift_py/test_aspect_single_pass_subject/gen/tests/python/default/py",
-    ])
-    env.expect.that_collection([f.short_path for f in info.generated_stubs.to_list()]).contains_exactly([])
-    env.expect.that_collection([f.short_path for f in info.staged_sources.to_list()]).contains_exactly([
         "tests/python/_py_thrift_py/test_aspect_single_pass_subject/py",
     ])
-    env.expect.that_collection([f.short_path for f in info.staged_stubs.to_list()]).contains_exactly([
+    env.expect.that_collection([f.short_path for f in info.generated_stubs.to_list()]).contains_exactly([
         "tests/python/_py_thrift_py/test_aspect_single_pass_subject/pyi",
     ])
-
-def _test_single_pass_pyi_stage_scans_sources(name):
-    util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"])
-    _aspect_test(name, _test_single_pass_pyi_stage_scans_sources_impl, name + "_subject")
-
-def _test_single_pass_pyi_stage_scans_sources_impl(env, target):
-    info = target[PyThriftInfo]
-    env.expect.that_collection(info.generated_stubs.to_list()).has_size(0)
-    action = env.expect.that_target(target).action_named("ThriftPyiStage")
-    env.expect.that_str(action.actual.argv[1]).equals("stage")
-    env.expect.that_str(action.actual.argv[2]).equals("pyi")
-    env.expect.that_str(action.actual.argv[3]).equals("all")
-    inputs = [f.short_path for f in action.actual.inputs.to_list()]
-    env.expect.that_collection(inputs).contains(
-        "tests/python/_py_thrift_py/test_single_pass_pyi_stage_scans_sources_subject/gen/tests/python/default/py",
-    )
 
 def _test_aspect_dual_generator(name):
     util.helper_target(
@@ -145,23 +124,29 @@ def _test_aspect_dual_generator(name):
         name = name + "_subject",
         srcs = ["default.thrift"],
         generator_options = {
-            "py": ["slots"],
             "mstch_pyi": ["custom_flag"],
+            "py": ["slots"],
         },
     )
     _aspect_test(name, _test_aspect_dual_generator_impl, name + "_subject", toolchains = _DUAL_TOOLCHAINS)
 
 def _test_aspect_dual_generator_impl(env, target):
     py_action = env.expect.that_target(target).action_named("ThriftPyGen")
-    py_action.contains_flag_values([("--gen", "py:enum,slots")])
+    env.expect.that_collection([f.short_path for f in py_action.actual.outputs.to_list()]).contains_exactly([
+        "tests/python/_py_thrift_py/test_aspect_dual_generator_subject/py",
+        "tests/python/_py_thrift_py/test_aspect_dual_generator_subject/py.manifest",
+    ])
     pyi_action = env.expect.that_target(target).action_named("ThriftPyiGen")
-    pyi_action.contains_flag_values([("--gen", "mstch_pyi:strict,custom_flag")])
+    env.expect.that_collection([f.short_path for f in pyi_action.actual.outputs.to_list()]).contains_exactly([
+        "tests/python/_py_thrift_py/test_aspect_dual_generator_subject/pyi",
+        "tests/python/_py_thrift_py/test_aspect_dual_generator_subject/pyi.manifest",
+    ])
     info = target[PyThriftInfo]
     env.expect.that_collection([f.short_path for f in info.generated_sources.to_list()]).contains_exactly([
-        "tests/python/_py_thrift_py/test_aspect_dual_generator_subject/gen/tests/python/default/py",
+        "tests/python/_py_thrift_py/test_aspect_dual_generator_subject/py",
     ])
     env.expect.that_collection([f.short_path for f in info.generated_stubs.to_list()]).contains_exactly([
-        "tests/python/_py_thrift_py/test_aspect_dual_generator_subject/gen/tests/python/default/pyi",
+        "tests/python/_py_thrift_py/test_aspect_dual_generator_subject/pyi",
     ])
 
 def _test_strip_include_prefix_and_root_package(name):
@@ -180,15 +165,9 @@ def _test_strip_include_prefix_and_root_package(name):
     _aspect_test(name, _test_strip_include_prefix_and_root_package_impl, name + "_subject")
 
 def _test_strip_include_prefix_and_root_package_impl(env, target):
-    action = env.expect.that_target(target).action_named("ThriftPyGen")
-    env.expect.that_collection(_flag_values(action, "-I")).contains_exactly([".", "tests/python"])
+    env.expect.that_target(target).action_named("ThriftPyGen")
     info = target[PyThriftInfo]
     env.expect.that_collection([f.short_path for f in info.generated_sources.to_list()]).contains_exactly([
-        "_py_thrift_py/root_package_fixture/gen/root_package_fixture/py",
-        "tests/python/_py_thrift_py/test_strip_include_prefix_and_root_package_dep/gen/dep/py",
-        "tests/python/_py_thrift_py/test_strip_include_prefix_and_root_package_subject/gen/tests/python/default/py",
-    ])
-    env.expect.that_collection([f.short_path for f in info.staged_sources.to_list()]).contains_exactly([
         "_py_thrift_py/root_package_fixture/py",
         "tests/python/_py_thrift_py/test_strip_include_prefix_and_root_package_dep/py",
         "tests/python/_py_thrift_py/test_strip_include_prefix_and_root_package_subject/py",
@@ -203,10 +182,13 @@ def _test_same_basename_subdirs(name):
     _aspect_test(name, _test_same_basename_subdirs_impl, name + "_subject")
 
 def _test_same_basename_subdirs_impl(env, target):
+    action = env.expect.that_target(target).action_named("ThriftPyGen")
+    inputs = [f.short_path for f in action.actual.inputs.to_list()]
+    env.expect.that_collection(inputs).contains("tests/python/dup/a/same.thrift")
+    env.expect.that_collection(inputs).contains("tests/python/dup/b/same.thrift")
     info = target[PyThriftInfo]
     env.expect.that_collection([f.short_path for f in info.generated_sources.to_list()]).contains_exactly([
-        "tests/python/_py_thrift_py/test_same_basename_subdirs_subject/gen/tests/python/dup/a/same/py",
-        "tests/python/_py_thrift_py/test_same_basename_subdirs_subject/gen/tests/python/dup/b/same/py",
+        "tests/python/_py_thrift_py/test_same_basename_subdirs_subject/py",
     ])
 
 def _test_matrix_pyi_srcs_pyi_deps(name):
@@ -402,6 +384,79 @@ def _test_cross_package_zero_copy_imports_impl(env, target):
         "_py_thrift_py/root_package_fixture/py",
     ])
 
+def _test_linear_closure_validation_inputs(name):
+    util.helper_target(thrift_library, name = name + "_t1", srcs = ["dep.thrift"])
+    util.helper_target(thrift_library, name = name + "_t2", srcs = ["dup/a/same.thrift"], deps = [name + "_t1"])
+    util.helper_target(thrift_library, name = name + "_t3", srcs = ["default.thrift"], deps = [name + "_t2"])
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_p1", thrift = name + "_t1", tags = ["manual"])
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_p2", thrift = name + "_t2", deps = [name + "_p1"], tags = ["manual"])
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_p3", thrift = name + "_t3", deps = [name + "_p2"], tags = ["manual"])
+    analysis_test(
+        name = name,
+        impl = _test_linear_closure_validation_inputs_impl,
+        target = "_" + name + "_p3_py",
+        config_settings = {"//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS},
+    )
+
+def _test_linear_closure_validation_inputs_impl(env, target):
+    action = env.expect.that_target(target).action_named("ThriftPyValidate")
+    inputs = [f.short_path for f in action.actual.inputs.to_list() if f.short_path.endswith(".closure") or f.short_path.endswith(".manifest")]
+    env.expect.that_collection(inputs).contains_exactly([
+        "tests/python/_py_thrift/test_linear_closure_validation_inputs_p2.py.closure",
+        "tests/python/_py_thrift_py/test_linear_closure_validation_inputs_t3/py.manifest",
+    ])
+
+def _test_closure_test_rule_and_aspect(name):
+    util.helper_target(thrift_library, name = name + "_t1", srcs = ["dep.thrift"])
+    util.helper_target(thrift_library, name = name + "_t2", srcs = ["default.thrift"])
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_p1", thrift = name + "_t1", tags = ["manual"])
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_p2", thrift = name + "_t2", tags = ["manual"])
+    util.helper_target(
+        py_thrift_closure_test,
+        name = name + "_subject",
+        deps = [name + "_p1", name + "_p2"],
+    )
+    analysis_test(
+        name = name,
+        impl = _test_closure_test_rule_and_aspect_impl,
+        target = name + "_subject",
+        config_settings = {"//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS},
+    )
+
+def _test_closure_test_rule_and_aspect_impl(env, target):
+    action = env.expect.that_target(target).action_named("ThriftPyValidate")
+    inputs = [f.short_path for f in action.actual.inputs.to_list() if f.short_path.endswith(".closure") or f.short_path.endswith(".manifest")]
+    env.expect.that_collection(inputs).contains_exactly([
+        "tests/python/_py_thrift/test_closure_test_rule_and_aspect_p1.py.closure",
+        "tests/python/_py_thrift/test_closure_test_rule_and_aspect_p2.py.closure",
+    ])
+
+def _test_closure_aspect_merges_only_when_needed(name):
+    util.helper_target(thrift_library, name = name + "_t1", srcs = ["dep.thrift"])
+    util.helper_target(thrift_library, name = name + "_t2", srcs = ["default.thrift"])
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_p1", thrift = name + "_t1", tags = ["manual"])
+    _py_lib_pyi_srcs_pyi_deps(name = name + "_p2", thrift = name + "_t2", tags = ["manual"])
+    util.helper_target(
+        fake_py_library_minimal,
+        name = name + "_joined",
+        deps = [name + "_p1", name + "_p2"],
+    )
+    analysis_test(
+        name = name,
+        impl = _test_closure_aspect_merges_only_when_needed_impl,
+        target = name + "_joined",
+        testing_aspect = _CLOSURE_ASPECT_ACTIONS,
+        config_settings = {"//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS},
+    )
+
+def _test_closure_aspect_merges_only_when_needed_impl(env, target):
+    action = env.expect.that_target(target).action_named("ThriftPyValidate")
+    inputs = [f.short_path for f in action.actual.inputs.to_list() if f.short_path.endswith(".closure") or f.short_path.endswith(".manifest")]
+    env.expect.that_collection(inputs).contains_exactly([
+        "tests/python/_py_thrift/test_closure_aspect_merges_only_when_needed_p1.py.closure",
+        "tests/python/_py_thrift/test_closure_aspect_merges_only_when_needed_p2.py.closure",
+    ])
+
 def _test_bridge_zero_copy_and_validation_only(name):
     util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
     _py_lib_pyi_srcs_pyi_deps(
@@ -420,7 +475,7 @@ def _test_bridge_zero_copy_and_validation_only_impl(env, target):
     mnemonics = [a.mnemonic for a in target.actions]
     env.expect.that_collection(mnemonics).contains_exactly(["ThriftPyValidate"])
     env.expect.that_target(target).output_group("_validation").contains_exactly([
-        "tests/python/_py_thrift/test_bridge_zero_copy_and_validation_only_lib.py.validated",
+        "tests/python/_py_thrift/test_bridge_zero_copy_and_validation_only_lib.py.closure",
         "tests/python/_py_thrift_py/test_bridge_zero_copy_and_validation_only_thrift.include_paths",
     ])
 
@@ -452,33 +507,25 @@ def _test_pyi_bridge_no_output_group_and_empty_runfiles_impl(env, target):
     env.expect.that_collection(mnemonics).contains_exactly([])
 
 _DiamondProbeInfo = provider(
-    doc = "Captures transitive generated and staged sources from two bridges sharing a common thrift_library.",
+    doc = "Captures transitive generated sources from two bridges sharing a common thrift_library.",
     fields = {
+        "common_gen_count": "int",
         "left_sources": "list[str]",
         "right_sources": "list[str]",
-        "common_gen_count": "int",
-        "common_stage_count": "int",
     },
 )
 
 def _diamond_probe_impl(ctx):
     left_gen = ctx.attr.left[PyThriftInfo].generated_sources.to_list()
     right_gen = ctx.attr.right[PyThriftInfo].generated_sources.to_list()
-    left_staged = ctx.attr.left[PyThriftInfo].staged_sources.to_list()
-    right_staged = ctx.attr.right[PyThriftInfo].staged_sources.to_list()
     unique_common_gen = {}
     for f in left_gen + right_gen:
         if "diamond_common" in f.path:
             unique_common_gen[f.path] = True
-    unique_common_stage = {}
-    for f in left_staged + right_staged:
-        if "diamond_common" in f.path:
-            unique_common_stage[f.path] = True
     return [_DiamondProbeInfo(
         left_sources = [f.short_path for f in left_gen],
         right_sources = [f.short_path for f in right_gen],
         common_gen_count = len(unique_common_gen),
-        common_stage_count = len(unique_common_stage),
     )]
 
 _diamond_probe = rule(
@@ -490,7 +537,7 @@ _diamond_probe = rule(
     provides = [_DiamondProbeInfo],
 )
 
-def _test_diamond_single_codegen_and_stage(name):
+def _test_diamond_single_codegen(name):
     util.helper_target(thrift_library, name = name + "_diamond_common", srcs = ["dep.thrift"])
     util.helper_target(
         thrift_library,
@@ -525,16 +572,15 @@ def _test_diamond_single_codegen_and_stage(name):
     )
     analysis_test(
         name = name,
-        impl = _test_diamond_single_codegen_and_stage_impl,
+        impl = _test_diamond_single_codegen_impl,
         target = name + "_subject",
         config_settings = {"//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS},
     )
 
-def _test_diamond_single_codegen_and_stage_impl(env, target):
+def _test_diamond_single_codegen_impl(env, target):
     info = target[_DiamondProbeInfo]
     env.expect.that_int(info.common_gen_count).equals(1)
-    env.expect.that_int(info.common_stage_count).equals(1)
-    common_tree = "tests/python/_py_thrift_py/test_diamond_single_codegen_and_stage_diamond_common/gen/tests/python/dep/py"
+    common_tree = "tests/python/_py_thrift_py/test_diamond_single_codegen_diamond_common/py"
     env.expect.that_collection(info.left_sources).contains(common_tree)
     env.expect.that_collection(info.right_sources).contains(common_tree)
 
@@ -595,12 +641,10 @@ def _test_alias_thrift_fails_impl(env, target):
         matching.str_matches("*resolved to*via alias*"),
     )
 
-def _bad_provider_impl(ctx):
+def _bad_provider_impl(_ctx):
     return [PyThriftInfo(
         generated_sources = [],
         generated_stubs = depset(),
-        staged_sources = depset(),
-        staged_stubs = depset(),
     )]
 
 _bad_provider_rule = rule(implementation = _bad_provider_impl)
@@ -686,7 +730,6 @@ def py_thrift_test_suite(name):
         name = name,
         tests = [
             _test_aspect_single_pass,
-            _test_single_pass_pyi_stage_scans_sources,
             _test_aspect_dual_generator,
             _test_strip_include_prefix_and_root_package,
             _test_same_basename_subdirs,
@@ -696,9 +739,12 @@ def py_thrift_test_suite(name):
             _test_matrix_minimal_inline,
             _test_deps_select_supported,
             _test_cross_package_zero_copy_imports,
+            _test_linear_closure_validation_inputs,
+            _test_closure_test_rule_and_aspect,
+            _test_closure_aspect_merges_only_when_needed,
             _test_bridge_zero_copy_and_validation_only,
             _test_pyi_bridge_no_output_group_and_empty_runfiles,
-            _test_diamond_single_codegen_and_stage,
+            _test_diamond_single_codegen,
             _test_mismatched_toolchain_type,
             _test_mismatched_aspect_name,
             _test_alias_thrift_fails,

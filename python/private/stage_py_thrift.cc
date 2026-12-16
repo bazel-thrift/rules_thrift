@@ -1,6 +1,9 @@
 #include <dirent.h>
 #include <errno.h>
+#include <stdlib.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -108,6 +111,33 @@ bool MkdirP(const std::string& path) {
   return true;
 }
 
+void RmRf(const std::string& path) {
+  struct stat st;
+  if (lstat(path.c_str(), &st) != 0) {
+    return;
+  }
+  if (S_ISDIR(st.st_mode)) {
+    DIR* dir = opendir(path.c_str());
+    if (dir) {
+      std::vector<std::string> entries;
+      while (struct dirent* entry = readdir(dir)) {
+        const char* name = entry->d_name;
+        if (std::strcmp(name, ".") == 0 || std::strcmp(name, "..") == 0) {
+          continue;
+        }
+        entries.emplace_back(name);
+      }
+      closedir(dir);
+      for (const std::string& name : entries) {
+        RmRf(path + "/" + name);
+      }
+    }
+    rmdir(path.c_str());
+  } else {
+    unlink(path.c_str());
+  }
+}
+
 bool EnsureParentDir(const std::string& file_path) {
   std::string::size_type slash = file_path.rfind('/');
   if (slash == std::string::npos) {
@@ -213,6 +243,49 @@ bool CopyTreeRecursive(const std::string& src_root, const std::string& rel_dir,
     }
   }
   return ok;
+}
+
+bool RunSubprocess(const std::vector<std::string>& argv) {
+  if (argv.empty()) {
+    std::fprintf(stderr, "empty compiler command\n");
+    return false;
+  }
+  std::vector<char*> c_argv;
+  c_argv.reserve(argv.size() + 1);
+  for (const std::string& arg : argv) {
+    c_argv.push_back(const_cast<char*>(arg.c_str()));
+  }
+  c_argv.push_back(nullptr);
+
+  pid_t pid = fork();
+  if (pid < 0) {
+    std::fprintf(stderr, "failed to fork compiler %s: %s\n", argv[0].c_str(),
+                 std::strerror(errno));
+    return false;
+  }
+  if (pid == 0) {
+    execvp(c_argv[0], c_argv.data());
+    std::fprintf(stderr, "failed to exec compiler %s: %s\n", argv[0].c_str(),
+                 std::strerror(errno));
+    _exit(127);
+  }
+  int status = 0;
+  while (waitpid(pid, &status, 0) < 0) {
+    if (errno == EINTR) {
+      continue;
+    }
+    std::fprintf(stderr, "waitpid failed for %s: %s\n", argv[0].c_str(),
+                 std::strerror(errno));
+    return false;
+  }
+  if (WIFEXITED(status)) {
+    return WEXITSTATUS(status) == 0;
+  }
+  if (WIFSIGNALED(status)) {
+    std::fprintf(stderr, "compiler %s terminated by signal %d\n",
+                 argv[0].c_str(), WTERMSIG(status));
+  }
+  return false;
 }
 
 class Stager {
@@ -373,6 +446,24 @@ bool ParseInitPolicy(const char* raw, InitPolicy* policy) {
   return false;
 }
 
+bool StageTreesToOutput(StageMode mode, InitPolicy init_policy,
+                        const std::string& out_dir,
+                        const std::string& manifest_path,
+                        const std::vector<std::string>& trees,
+                        const std::string& owner) {
+  if (!MkdirP(out_dir)) {
+    return false;
+  }
+  Stager stager(mode, init_policy, out_dir);
+  for (const std::string& tree : trees) {
+    stager.AddTree(tree, owner);
+  }
+  if (!stager.ok()) {
+    return false;
+  }
+  return stager.WriteManifest(manifest_path);
+}
+
 int RunStage(int argc, char** argv) {
   if (argc != 7) {
     std::fprintf(stderr,
@@ -426,6 +517,214 @@ int RunStage(int argc, char** argv) {
   return stager.WriteManifest(manifest_path) ? 0 : 1;
 }
 
+int RunCompileStage(int argc, char** argv) {
+  if (argc != 3) {
+    std::fprintf(stderr, "usage: %s compile-stage <param_file>\n", argv[0]);
+    return 2;
+  }
+  std::ifstream params(argv[2], std::ios::binary);
+  if (!params) {
+    std::fprintf(stderr, "failed to open parameter file %s\n", argv[2]);
+    return 1;
+  }
+
+  enum class Section {
+    kNone,
+    kCompilerFlags,
+    kIncludeRoots,
+    kSources,
+  };
+  Section section = Section::kNone;
+  std::string compiler;
+  std::string owner;
+  InitPolicy init_policy = InitPolicy::kAll;
+  std::string py_gen;
+  std::string pyi_gen;
+  std::string py_out_dir;
+  std::string py_manifest;
+  std::string pyi_out_dir;
+  std::string pyi_manifest;
+  std::string inline_out_dir;
+  std::string inline_manifest;
+  std::vector<std::string> compiler_flags;
+  std::vector<std::string> include_roots;
+  std::vector<std::string> sources;
+
+  std::string line;
+  while (std::getline(params, line)) {
+    if (line.empty()) {
+      continue;
+    }
+    if (line == "--compiler") {
+      if (!std::getline(params, compiler)) {
+        return 1;
+      }
+      section = Section::kNone;
+      continue;
+    }
+    if (line == "--owner") {
+      if (!std::getline(params, owner)) {
+        return 1;
+      }
+      section = Section::kNone;
+      continue;
+    }
+    if (line == "--init-policy") {
+      std::string raw;
+      if (!std::getline(params, raw) || !ParseInitPolicy(raw.c_str(), &init_policy)) {
+        std::fprintf(stderr, "invalid --init-policy %s\n", raw.c_str());
+        return 2;
+      }
+      section = Section::kNone;
+      continue;
+    }
+    if (line == "--py-gen") {
+      if (!std::getline(params, py_gen)) {
+        return 1;
+      }
+      section = Section::kNone;
+      continue;
+    }
+    if (line == "--pyi-gen") {
+      if (!std::getline(params, pyi_gen)) {
+        return 1;
+      }
+      section = Section::kNone;
+      continue;
+    }
+    if (line == "--py-out") {
+      if (!std::getline(params, py_out_dir) || !std::getline(params, py_manifest)) {
+        return 1;
+      }
+      section = Section::kNone;
+      continue;
+    }
+    if (line == "--pyi-out") {
+      if (!std::getline(params, pyi_out_dir) || !std::getline(params, pyi_manifest)) {
+        return 1;
+      }
+      section = Section::kNone;
+      continue;
+    }
+    if (line == "--inline-out") {
+      if (!std::getline(params, inline_out_dir) ||
+          !std::getline(params, inline_manifest)) {
+        return 1;
+      }
+      section = Section::kNone;
+      continue;
+    }
+    if (line == "--compiler-flags") {
+      section = Section::kCompilerFlags;
+      continue;
+    }
+    if (line == "--include-roots") {
+      section = Section::kIncludeRoots;
+      continue;
+    }
+    if (line == "--sources") {
+      section = Section::kSources;
+      continue;
+    }
+    if (section == Section::kCompilerFlags) {
+      compiler_flags.push_back(line);
+    } else if (section == Section::kIncludeRoots) {
+      include_roots.push_back(line);
+    } else if (section == Section::kSources) {
+      sources.push_back(line);
+    }
+  }
+
+  if (compiler.empty()) {
+    std::fprintf(stderr, "compile-stage requires --compiler\n");
+    return 2;
+  }
+
+  const char* tmp_env = std::getenv("TMPDIR");
+  std::string tmp_base = (tmp_env && tmp_env[0] != '\0') ? tmp_env : "/tmp";
+  while (tmp_base.size() > 1 && tmp_base[tmp_base.size() - 1] == '/') {
+    tmp_base.pop_back();
+  }
+  std::string tmpl = tmp_base + "/rules_thrift_py_XXXXXX";
+  std::vector<char> tmpl_buf(tmpl.begin(), tmpl.end());
+  tmpl_buf.push_back('\0');
+  char* tmp_c = mkdtemp(tmpl_buf.data());
+  if (!tmp_c) {
+    std::fprintf(stderr, "failed to create temp directory under %s: %s\n",
+                 tmp_base.c_str(), std::strerror(errno));
+    return 1;
+  }
+  const std::string tmp_root(tmp_c);
+
+  std::vector<std::string> py_trees;
+  std::vector<std::string> pyi_trees;
+  bool ok = true;
+
+  auto InvokeGen = [&](const std::string& gen_spec, const std::string& prefix,
+                       std::vector<std::string>* trees) {
+    for (size_t i = 0; i < sources.size(); ++i) {
+      std::string out_dir =
+          tmp_root + "/" + prefix + "_" + std::to_string(i);
+      if (!MkdirP(out_dir)) {
+        ok = false;
+        return;
+      }
+      std::vector<std::string> cmd;
+      cmd.push_back(compiler);
+      for (const std::string& flag : compiler_flags) {
+        cmd.push_back(flag);
+      }
+      cmd.push_back("--gen");
+      cmd.push_back(gen_spec);
+      for (const std::string& root : include_roots) {
+        cmd.push_back("-I");
+        cmd.push_back(root);
+      }
+      cmd.push_back("-out");
+      cmd.push_back(out_dir);
+      cmd.push_back(sources[i]);
+      if (!RunSubprocess(cmd)) {
+        ok = false;
+        return;
+      }
+      trees->push_back(out_dir);
+    }
+  };
+
+  if (ok && !py_gen.empty()) {
+    InvokeGen(py_gen, "py", &py_trees);
+  }
+  if (ok && !pyi_gen.empty()) {
+    InvokeGen(pyi_gen, "pyi", &pyi_trees);
+  }
+
+  if (ok && !py_out_dir.empty()) {
+    if (!StageTreesToOutput(StageMode::kPy, init_policy, py_out_dir,
+                            py_manifest, py_trees, owner)) {
+      ok = false;
+    }
+  }
+  if (ok && !pyi_out_dir.empty()) {
+    const std::vector<std::string>& stub_inputs =
+        !pyi_gen.empty() ? pyi_trees : py_trees;
+    if (!StageTreesToOutput(StageMode::kPyi, init_policy, pyi_out_dir,
+                            pyi_manifest, stub_inputs, owner)) {
+      ok = false;
+    }
+  }
+  if (ok && !inline_out_dir.empty()) {
+    std::vector<std::string> combined = py_trees;
+    combined.insert(combined.end(), pyi_trees.begin(), pyi_trees.end());
+    if (!StageTreesToOutput(StageMode::kInline, init_policy, inline_out_dir,
+                            inline_manifest, combined, owner)) {
+      ok = false;
+    }
+  }
+
+  RmRf(tmp_root);
+  return ok ? 0 : 1;
+}
+
 int RunCopy(int argc, char** argv) {
   if (argc != 4) {
     std::fprintf(stderr, "usage: %s copy <src_dir> <dst_dir>\n", argv[0]);
@@ -446,11 +745,11 @@ int RunCopy(int argc, char** argv) {
 
 int RunValidate(int argc, char** argv) {
   if (argc != 4) {
-    std::fprintf(stderr, "usage: %s validate <output_marker> <param_file>\n",
+    std::fprintf(stderr, "usage: %s validate <output_closure> <param_file>\n",
                  argv[0]);
     return 2;
   }
-  const std::string output_marker = argv[2];
+  const std::string output_closure = argv[2];
   std::ifstream params(argv[3], std::ios::binary);
   if (!params) {
     std::fprintf(stderr, "failed to open parameter file %s\n", argv[3]);
@@ -462,12 +761,14 @@ int RunValidate(int argc, char** argv) {
     kRequired,
     kProvided,
     kManifests,
+    kClosures,
   };
   Section section = Section::kNone;
   std::string subject;
   std::set<std::string> required;
   std::set<std::string> provided;
   std::set<std::pair<std::string, std::string>> manifest_pairs;
+  std::set<std::string> closure_files;
 
   std::string line;
   while (std::getline(params, line)) {
@@ -495,6 +796,10 @@ int RunValidate(int argc, char** argv) {
       section = Section::kManifests;
       continue;
     }
+    if (line == "--closures") {
+      section = Section::kClosures;
+      continue;
+    }
     if (section == Section::kRequired) {
       required.insert(line);
     } else if (section == Section::kProvided) {
@@ -508,25 +813,12 @@ int RunValidate(int argc, char** argv) {
         return 1;
       }
       manifest_pairs.insert(std::make_pair(line, owner));
+    } else if (section == Section::kClosures) {
+      closure_files.insert(line);
     }
   }
 
   bool ok = true;
-  for (const std::string& req : required) {
-    if (provided.find(req) == provided.end()) {
-      if (!subject.empty()) {
-        std::fprintf(stderr,
-                     "%s requires a py_thrift_library covering %s in deps.\n",
-                     subject.c_str(), req.c_str());
-      } else {
-        std::fprintf(stderr,
-                     "missing py_thrift_library covering %s in deps.\n",
-                     req.c_str());
-      }
-      ok = false;
-    }
-  }
-
   std::map<std::string, std::string> module_owner;
   std::set<std::tuple<std::string, std::string, std::string>> collisions;
   struct SealedEntry {
@@ -540,10 +832,13 @@ int RunValidate(int argc, char** argv) {
 
   auto RecordModule = [&](const std::string& rel, const std::string& owner) {
     auto inserted = module_owner.emplace(rel, owner);
-    if (!inserted.second && inserted.first->second != owner) {
-      const std::string& prev = inserted.first->second;
-      collisions.insert(
-          std::make_tuple(std::min(prev, owner), std::max(prev, owner), rel));
+    if (!inserted.second) {
+      if (inserted.first->second != owner) {
+        const std::string& prev = inserted.first->second;
+        collisions.insert(
+            std::make_tuple(std::min(prev, owner), std::max(prev, owner), rel));
+      }
+      return;
     }
     std::string ext;
     if (EndsWith(rel, ".py")) {
@@ -585,6 +880,39 @@ int RunValidate(int argc, char** argv) {
     }
   };
 
+  for (const std::string& closure_path : closure_files) {
+    std::ifstream in(closure_path, std::ios::binary);
+    if (!in) {
+      std::fprintf(stderr, "failed to open closure file %s\n",
+                   closure_path.c_str());
+      ok = false;
+      continue;
+    }
+    std::string entry;
+    while (std::getline(in, entry)) {
+      if (entry.empty()) {
+        continue;
+      }
+      if (entry.compare(0, 5, "node ") == 0) {
+        provided.insert(entry.substr(5));
+      } else if (entry.compare(0, 4, "mod ") == 0) {
+        std::string payload = entry.substr(4);
+        std::string::size_type tab = payload.find('\t');
+        if (tab == std::string::npos) {
+          std::fprintf(stderr, "malformed closure entry in %s: %s\n",
+                       closure_path.c_str(), entry.c_str());
+          ok = false;
+          continue;
+        }
+        RecordModule(payload.substr(0, tab), payload.substr(tab + 1));
+      } else {
+        std::fprintf(stderr, "unknown closure entry in %s: %s\n",
+                     closure_path.c_str(), entry.c_str());
+        ok = false;
+      }
+    }
+  }
+
   for (const auto& pair : manifest_pairs) {
     const std::string& manifest_path = pair.first;
     const std::string& owner = pair.second;
@@ -601,6 +929,21 @@ int RunValidate(int argc, char** argv) {
         continue;
       }
       RecordModule(rel, owner);
+    }
+  }
+
+  for (const std::string& req : required) {
+    if (provided.find(req) == provided.end()) {
+      if (!subject.empty()) {
+        std::fprintf(stderr,
+                     "%s requires a py_thrift_library covering %s in deps.\n",
+                     subject.c_str(), req.c_str());
+      } else {
+        std::fprintf(stderr,
+                     "missing py_thrift_library covering %s in deps.\n",
+                     req.c_str());
+      }
+      ok = false;
     }
   }
 
@@ -646,14 +989,20 @@ int RunValidate(int argc, char** argv) {
   if (!ok) {
     return 1;
   }
-  if (!EnsureParentDir(output_marker)) {
+  if (!EnsureParentDir(output_closure)) {
     return 1;
   }
-  std::ofstream out(output_marker, std::ios::binary | std::ios::trunc);
+  std::ofstream out(output_closure, std::ios::binary | std::ios::trunc);
   if (!out) {
-    std::fprintf(stderr, "failed to write validation marker %s\n",
-                 output_marker.c_str());
+    std::fprintf(stderr, "failed to write closure file %s\n",
+                 output_closure.c_str());
     return 1;
+  }
+  for (const std::string& node : provided) {
+    out << "node " << node << '\n';
+  }
+  for (const auto& entry : module_owner) {
+    out << "mod " << entry.first << '\t' << entry.second << '\n';
   }
   return out.good() ? 0 : 1;
 }
@@ -662,11 +1011,15 @@ int RunValidate(int argc, char** argv) {
 
 int main(int argc, char** argv) {
   if (argc < 2) {
-    std::fprintf(stderr, "usage: %s <stage|copy|validate> ...\n", argv[0]);
+    std::fprintf(stderr, "usage: %s <stage|compile-stage|copy|validate> ...\n",
+                 argv[0]);
     return 2;
   }
   if (std::strcmp(argv[1], "stage") == 0) {
     return RunStage(argc, argv);
+  }
+  if (std::strcmp(argv[1], "compile-stage") == 0) {
+    return RunCompileStage(argc, argv);
   }
   if (std::strcmp(argv[1], "copy") == 0) {
     return RunCopy(argc, argv);
@@ -674,7 +1027,9 @@ int main(int argc, char** argv) {
   if (std::strcmp(argv[1], "validate") == 0) {
     return RunValidate(argc, argv);
   }
-  std::fprintf(stderr, "unknown subcommand %s (expected stage, copy, or validate)\n",
+  std::fprintf(stderr,
+               "unknown subcommand %s (expected stage, compile-stage, copy, or "
+               "validate)\n",
                argv[1]);
   return 2;
 }

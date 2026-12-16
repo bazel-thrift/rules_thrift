@@ -290,3 +290,137 @@ $TMPDIR/parent_init.manifest
 EOF
 "$STAGER" validate "$TMPDIR/same_owner_init.marker" "$TMPDIR/validate_same_owner_init.txt"
 test -f "$TMPDIR/same_owner_init.marker"
+grep -q "^node //pkg:parent$" "$TMPDIR/same_owner_init.marker"
+grep -q "^mod acme/ttypes.py	//pkg:parent$" "$TMPDIR/same_owner_init.marker"
+
+cat > "$TMPDIR/validate_chain_step1.txt" <<EOF
+--subject
+//pkg:a_py
+--provided
+//pkg:a
+--manifests
+$TMPDIR/all_a.manifest
+//pkg:a
+EOF
+"$STAGER" validate "$TMPDIR/a.closure" "$TMPDIR/validate_chain_step1.txt"
+
+cat > "$TMPDIR/validate_chain_step2.txt" <<EOF
+--subject
+//pkg:b_py
+--required
+//pkg:a
+--provided
+//pkg:b
+--manifests
+$TMPDIR/all_b.manifest
+//pkg:b
+--closures
+$TMPDIR/a.closure
+EOF
+"$STAGER" validate "$TMPDIR/b.closure" "$TMPDIR/validate_chain_step2.txt"
+grep -q "^node //pkg:a$" "$TMPDIR/b.closure"
+grep -q "^node //pkg:b$" "$TMPDIR/b.closure"
+grep -q "^mod acme/a/ttypes.py	//pkg:a$" "$TMPDIR/b.closure"
+grep -q "^mod acme/b/ttypes.py	//pkg:b$" "$TMPDIR/b.closure"
+
+cat > "$TMPDIR/validate_closure_collision.txt" <<EOF
+--subject
+//pkg:dup_py
+--provided
+//pkg:dup
+--manifests
+$TMPDIR/dup.manifest
+//pkg:dup
+--closures
+$TMPDIR/b.closure
+EOF
+if "$STAGER" validate "$TMPDIR/dup.closure" "$TMPDIR/validate_closure_collision.txt" 2>"$TMPDIR/closure_col.err"; then
+  echo "expected transitive collision through closure file to fail" >&2
+  exit 1
+fi
+grep -q "//pkg:a and //pkg:dup both generate acme/a/ttypes.py" "$TMPDIR/closure_col.err"
+
+cat > "$TMPDIR/fake_compiler.sh" <<'EOF'
+#!/usr/bin/env sh
+set -eu
+GEN=""
+OUT=""
+SRC=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --gen) GEN="$2"; shift 2 ;;
+    -out) OUT="$2"; shift 2 ;;
+    -I) shift 2 ;;
+    --*) shift ;;
+    *) SRC="$1"; shift ;;
+  esac
+done
+mkdir -p "$OUT/acme/cs"
+: > "$OUT/acme/__init__.py"
+printf "__all__ = ['ttypes']\n" > "$OUT/acme/cs/__init__.py"
+case "$GEN" in
+  pyi*)
+    printf "SRC: str\n" > "$OUT/acme/cs/ttypes.pyi"
+    ;;
+  py*)
+    printf "SRC = '%s'\n" "$(basename "$SRC")" > "$OUT/acme/cs/ttypes.py"
+    printf "#!/usr/bin/env python\n" > "$OUT/acme/cs/Svc-remote"
+    ;;
+esac
+EOF
+chmod 755 "$TMPDIR/fake_compiler.sh"
+: > "$TMPDIR/demo.thrift"
+
+cat > "$TMPDIR/compile_single.txt" <<EOF
+--compiler
+$TMPDIR/fake_compiler.sh
+--owner
+//pkg:cs
+--init-policy
+all
+--py-gen
+py:enum
+--py-out
+$TMPDIR/cs_py
+$TMPDIR/cs_py.manifest
+--pyi-out
+$TMPDIR/cs_pyi
+$TMPDIR/cs_pyi.manifest
+--include-roots
+.
+--sources
+$TMPDIR/demo.thrift
+EOF
+"$STAGER" compile-stage "$TMPDIR/compile_single.txt"
+test -f "$TMPDIR/cs_py/acme/cs/ttypes.py"
+test ! -e "$TMPDIR/cs_py/acme/__init__.py"
+test ! -e "$TMPDIR/cs_py/acme/cs/__init__.py"
+test ! -e "$TMPDIR/cs_py/acme/cs/Svc-remote"
+grep -q "^acme/cs/ttypes.py$" "$TMPDIR/cs_py.manifest"
+test -d "$TMPDIR/cs_pyi"
+test -z "$(ls -A "$TMPDIR/cs_pyi")"
+
+cat > "$TMPDIR/compile_inline_dual.txt" <<EOF
+--compiler
+$TMPDIR/fake_compiler.sh
+--owner
+//pkg:cs
+--init-policy
+all
+--py-gen
+py:enum
+--pyi-gen
+pyi:strict
+--inline-out
+$TMPDIR/cs_inline
+$TMPDIR/cs_inline.manifest
+--include-roots
+.
+--sources
+$TMPDIR/demo.thrift
+EOF
+"$STAGER" compile-stage "$TMPDIR/compile_inline_dual.txt"
+test -f "$TMPDIR/cs_inline/acme/cs/ttypes.py"
+test -f "$TMPDIR/cs_inline/acme/cs/ttypes.pyi"
+grep -q "^acme/cs/ttypes.py$" "$TMPDIR/cs_inline.manifest"
+grep -q "^acme/cs/ttypes.pyi$" "$TMPDIR/cs_inline.manifest"

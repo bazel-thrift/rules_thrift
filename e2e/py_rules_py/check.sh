@@ -26,9 +26,9 @@ if [ "$GEN_COUNT" -ne 3 ]; then
   exit 1
 fi
 
-STAGE_COUNT="$(bazel aquery 'mnemonic("ThriftPyStage", deps(//:diamond_test))' | grep -c 'AspectDescriptors:.*default_py_thrift_aspect')"
-if [ "$STAGE_COUNT" -ne 3 ]; then
-  echo "ERROR: expected exactly 3 default_py_thrift_aspect ThriftPyStage actions in diamond graph, got $STAGE_COUNT" >&2
+STAGE_COUNT="$(bazel aquery 'mnemonic("ThriftPyStage", deps(//:diamond_test))' | grep -c '^action ' || true)"
+if [ "$STAGE_COUNT" -ne 0 ]; then
+  echo "ERROR: expected 0 separate ThriftPyStage actions (compile and stage are fused), got $STAGE_COUNT" >&2
   exit 1
 fi
 
@@ -44,6 +44,8 @@ if [ "$EXT_COPY_COUNT" -ne 1 ]; then
   exit 1
 fi
 
+bazel build --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect --output_groups=+_validation //:diamond_test //:parent_child_default_all_init_test
+
 TMPERR="$(mktemp)"
 trap 'rm -f "$TMPERR"' EXIT
 if bazel build //:cross_tree_collision_validated 2>"$TMPERR"; then
@@ -57,3 +59,27 @@ if bazel build //:missing_dep_py 2>"$TMPERR"; then
   exit 1
 fi
 grep -q "requires a py_thrift_library covering .*//schemas:common" "$TMPERR"
+
+if bazel build --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect --output_groups=+_validation //:cross_tree_collision_test 2>"$TMPERR"; then
+  echo "ERROR: expected py_thrift_closure_aspect to catch cross_tree_collision_test" >&2
+  exit 1
+fi
+grep -q "both generate acme/dup/" "$TMPERR"
+
+if bazel build --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect --output_groups=+_validation //:parent_shadows_child_empty_init_test 2>"$TMPERR"; then
+  echo "ERROR: expected py_thrift_closure_aspect to catch parent_shadows_child_empty_init_test" >&2
+  exit 1
+fi
+grep -q "shadows .*under acme/" "$TMPERR"
+
+if bazel test //:collision_closure_test 2>"$TMPERR"; then
+  echo "ERROR: expected collision_closure_test to fail" >&2
+  exit 1
+fi
+grep -q "both generate acme/dup/" "$TMPERR"
+
+if bazel test //:shadow_closure_test 2>"$TMPERR"; then
+  echo "ERROR: expected shadow_closure_test to fail" >&2
+  exit 1
+fi
+grep -q "shadows .*under acme/" "$TMPERR"

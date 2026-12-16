@@ -1,6 +1,7 @@
 load("@py_common//:runtime_files.bzl", "thrift_runtime_files")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_thrift//python:defs.bzl", "py_thrift_closure_test")
 load("@rules_thrift_python//:defs.bzl", "py_thrift_library")
 load(
     ":bindings.bzl",
@@ -178,6 +179,33 @@ py_test(
     srcs = ["@py_common//tests:test_parent_shadows_child_empty_init.py"],
     legacy_create_init = False,
     main = "@py_common//tests:test_parent_shadows_child_empty_init.py",
+    deps = [
+        ":alpha_empty_py",
+        ":parent_empty_py",
+    ],
+)
+
+py_thrift_closure_test(
+    name = "diamond_closure_test",
+    deps = [
+        ":alpha_py",
+        ":beta_py",
+        ":parent_py",
+    ],
+)
+
+py_thrift_closure_test(
+    name = "collision_closure_test",
+    tags = ["manual"],
+    deps = [
+        ":dup_a_py",
+        ":dup_b_py",
+    ],
+)
+
+py_thrift_closure_test(
+    name = "shadow_closure_test",
+    tags = ["manual"],
     deps = [
         ":alpha_empty_py",
         ":parent_empty_py",
