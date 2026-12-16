@@ -16,7 +16,7 @@ _ASPECT_NAME_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789_"
 _JavaThriftNodeInfo = provider(
     doc = "What the aspect knows about the Java generated for a thrift_library and its closure.",
     fields = {
-        "class_manifests": "depset[File]: for each thrift_library of the closure, a file with one line per generated Java file: its path in the source jar, a tab and the label of the library.",
+        "class_closure": "File: one line per Java file generated for the closure of the thrift_library: its path in the source jar, a tab and the label of the library that generates it.",
     },
 )
 
@@ -133,7 +133,7 @@ def _validate_include_paths(ctx, java_thrift, info, sources):
     )
     return output
 
-def _validate_class_paths(ctx, validator, output, owner, trees, manifests):
+def _validate_class_paths(ctx, validator, output, owner, trees, dep_closures):
     output_arg = ctx.actions.args()
     output_arg.add(output)
     args = ctx.actions.args()
@@ -143,11 +143,11 @@ def _validate_class_paths(ctx, validator, output, owner, trees, manifests):
     args.add("--trees")
     args.add_all(trees, expand_directories = False)
     args.add("--manifests")
-    args.add_all(manifests)
+    args.add_all(dep_closures)
     ctx.actions.run(
         executable = validator,
         arguments = [output_arg, args],
-        inputs = depset(trees, transitive = [manifests]),
+        inputs = trees + dep_closures,
         outputs = [output],
         mnemonic = "ThriftJavaValidateClassPaths",
         progress_message = "Checking generated Java classes of %{label}",
@@ -176,16 +176,20 @@ def _java_thrift_aspect_impl(target, ctx):
         [(src.path, str(target.label)) for src in info.direct_sources],
         transitive = [dep[_ThriftSourcesInfo].sources for dep in thrift_deps],
     )
-    dep_manifests = depset(transitive = [dep[_JavaThriftNodeInfo].class_manifests for dep in thrift_deps])
-    manifest = ctx.actions.declare_file("%s/%s.classes" % (_output_dir(ctx), ctx.label.name))
-    _validate_class_paths(ctx, ctx.executable._class_path_validator, manifest, str(target.label), trees, dep_manifests)
-    validations = [_validate_include_paths(ctx, java_thrift, info, sources), manifest]
+    class_closure = ctx.actions.declare_file("%s/%s.classes" % (_output_dir(ctx), ctx.label.name))
+    _validate_class_paths(
+        ctx,
+        ctx.executable._class_path_validator,
+        class_closure,
+        str(target.label),
+        trees,
+        [dep[_JavaThriftNodeInfo].class_closure for dep in thrift_deps],
+    )
+    validations = [_validate_include_paths(ctx, java_thrift, info, sources), class_closure]
 
     return [
         _ThriftSourcesInfo(sources = sources),
-        _JavaThriftNodeInfo(
-            class_manifests = depset([manifest], transitive = [dep_manifests]),
-        ),
+        _JavaThriftNodeInfo(class_closure = class_closure),
         OutputGroupInfo(_validation = depset(validations)),
         JavaThriftInfo(
             java_info = java_info,
@@ -249,8 +253,14 @@ def _java_thrift_library_impl(ctx):
     validations = []
     if len(ctx.attr.deps) > 1:
         output = ctx.actions.declare_file("_java_thrift_library/%s.classes" % ctx.label.name)
-        manifests = depset(transitive = [dep[_JavaThriftNodeInfo].class_manifests for dep in ctx.attr.deps])
-        _validate_class_paths(ctx, ctx.executable._class_path_validator, output, "", [], manifests)
+        _validate_class_paths(
+            ctx,
+            ctx.executable._class_path_validator,
+            output,
+            "",
+            [],
+            [dep[_JavaThriftNodeInfo].class_closure for dep in ctx.attr.deps],
+        )
         validations.append(output)
     java_info = java_common.merge([dep[JavaThriftInfo].java_info for dep in ctx.attr.deps])
     return [

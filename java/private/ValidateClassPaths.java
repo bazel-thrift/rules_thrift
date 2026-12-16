@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -18,20 +17,17 @@ import java.util.stream.Stream;
  *
  * <p>Usage: {@code ValidateClassPaths <output> <param file>}. The parameter file has one argument
  * per line: the label of the library that owns the trees, {@code --trees}, the generated
- * directories of that library, {@code --manifests}, and the outputs of earlier runs for other
- * libraries. The output lists each file of the trees as its path, a tab and the owner.
+ * directories of that library, {@code --manifests}, and the outputs of the runs for its direct
+ * deps. The output lists each file of the trees and of the manifests as its path, a tab and the
+ * owner, so it covers the whole closure and a library reads only the outputs of its direct deps.
  */
 public final class ValidateClassPaths {
-  private final Map<String, String> owners = new HashMap<>();
-  private final Map<String, String> ownFiles = new TreeMap<>();
+  private final Map<String, String> owners = new TreeMap<>();
   private boolean ok = true;
 
   private void add(String path, String owner, boolean own) {
     String previous = owners.putIfAbsent(path, owner);
     if (previous == null) {
-      if (own) {
-        ownFiles.put(path, owner);
-      }
       return;
     }
     if (previous.equals(owner) && !own) {
@@ -97,7 +93,7 @@ public final class ValidateClassPaths {
       System.exit(1);
     }
     StringBuilder output = new StringBuilder();
-    validator.ownFiles.forEach((path, fileOwner) -> output.append(path).append('\t').append(fileOwner).append('\n'));
+    validator.owners.forEach((path, fileOwner) -> output.append(path).append('\t').append(fileOwner).append('\n'));
     Files.write(Paths.get(args[0]), output.toString().getBytes(StandardCharsets.UTF_8));
   }
 }
