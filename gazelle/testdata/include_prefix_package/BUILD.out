@@ -1,0 +1,15 @@
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_hint")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+# gazelle:thrift_cc_include_prefix vendor/{package}
+
+thrift_library(
+    name = "top_thrift",
+    srcs = ["top.thrift"],
+    aspect_hints = [":cc_thrift_include_prefix"],
+)
+
+cc_thrift_hint(
+    name = "cc_thrift_include_prefix",
+    include_prefix = "vendor",
+)

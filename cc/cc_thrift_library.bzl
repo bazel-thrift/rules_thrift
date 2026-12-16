@@ -48,16 +48,20 @@ def aspect_name_error(name):
 def _output_dir(ctx):
     return "_cc_thrift_" + ctx.attr._aspect_name
 
-def _header_prefix(info, src):
+def _header_prefix(info, src, include_prefix):
     src_dir = paths.dirname(src.path)
     if info.include_root == ".":
-        return src_dir
-    if src_dir == info.include_root:
-        return ""
-    return paths.relativize(src_dir, info.include_root)
+        under_root = src_dir
+    elif src_dir == info.include_root:
+        under_root = ""
+    else:
+        under_root = paths.relativize(src_dir, info.include_root)
+    if not include_prefix:
+        return under_root
+    return paths.join(include_prefix, under_root) if under_root else include_prefix
 
-def _generate(ctx, thrift, cc_thrift, info, src):
-    header_prefix = _header_prefix(info, src)
+def _generate(ctx, thrift, cc_thrift, info, src, include_prefix):
+    header_prefix = _header_prefix(info, src, include_prefix)
     include_relative = paths.join(header_prefix, cc_thrift.output_dir)
     gen_root = "%s/%s/%s/gen" % (_output_dir(ctx), ctx.label.name, paths.replace_extension(src.basename, ""))
     out_tree = ctx.actions.declare_directory(paths.join(gen_root, include_relative))
@@ -104,8 +108,14 @@ def _thrift_deps(target, ctx):
             fail("%s provides ThriftInfo but the C++ aspect did not visit it: its rule must declare provides = [ThriftInfo]" % dep.label)
     return thrift_deps
 
-def _hint_cc_infos(ctx):
-    return [hint[CcThriftHintInfo].cc_info for hint in ctx.rule.attr.aspect_hints if CcThriftHintInfo in hint]
+def _hints(ctx):
+    return [hint[CcThriftHintInfo] for hint in ctx.rule.attr.aspect_hints if CcThriftHintInfo in hint]
+
+def _include_prefix(target, hints):
+    prefixes = [hint.include_prefix for hint in hints if hint.include_prefix]
+    if len(prefixes) > 1:
+        fail("%s: its aspect_hints set include_prefix to %s; at most one hint may set it" % (target.label, prefixes))
+    return prefixes[0] if prefixes else ""
 
 def _validate_include_paths(ctx, cc_thrift, info, sources, headers):
     output = ctx.actions.declare_file("%s/%s.include_paths" % (_output_dir(ctx), ctx.label.name))
@@ -134,10 +144,12 @@ def _cc_thrift_aspect_impl(target, ctx):
     thrift = ctx.toolchains[ctx.attr._thrift_toolchain_type.label].thrift
     cc_thrift = ctx.toolchains[ctx.attr._cc_thrift_toolchain_type.label].cc_thrift
 
-    generated = [_generate(ctx, thrift, cc_thrift, info, src) for src in info.direct_sources]
+    hints = _hints(ctx)
+    include_prefix = _include_prefix(target, hints)
+    generated = [_generate(ctx, thrift, cc_thrift, info, src, include_prefix) for src in info.direct_sources]
     deps = (
         [dep[CcThriftInfo].cc_info for dep in thrift_deps] +
-        _hint_cc_infos(ctx) +
+        [hint.cc_info for hint in hints] +
         [cc_thrift.runtime]
     )
 
@@ -296,9 +308,10 @@ rule that reach the same thrift_library share its objects. Headers are included 
 <prefix>/<output_dir of the toolchain>/<file>. The prefix is the directory of the .thrift file
 relative to its include root, so it matches the paths that `include` statements use; a file at
 its include root has no prefix. With the default include root, the repository root, the prefix
-is the package, for example #include "schemas/gen-cpp2/ads_types.h". Two libraries in the deps
-of one cc_thrift_library must not generate the same header paths: a validation action checks
-it, and --norun_validations skips it.
+is the package, for example #include "schemas/gen-cpp2/ads_types.h". A cc_thrift_hint with
+include_prefix in aspect_hints of the thrift_library puts that directory in front of the prefix.
+Two libraries in the deps of one cc_thrift_library must not generate the same header paths: a
+validation action checks it, and --norun_validations skips it.
 """,
         attrs = {
             "_cc_thrift_toolchain_type": attr.label(default = cc_thrift_toolchain_type),

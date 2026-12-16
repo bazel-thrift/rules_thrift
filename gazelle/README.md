@@ -43,6 +43,8 @@ gazelle_binary(
 - A `cc_thrift_hint` called `<library>_cc_hint` when the file has a `cpp_include` that
   `thrift_cpp_include` maps to a C++ library, and `":<library>_cc_hint"` in the library's
   `aspect_hints`.
+- A `cc_thrift_hint` called `cc_thrift_include_prefix` with `thrift_cc_include_prefix`, and
+  `":cc_thrift_include_prefix"` in the `aspect_hints` of every library of the package.
 - One `cc_thrift_library` per `thrift_cc_rule` directive. There are none by default.
 
 ## Directives
@@ -55,6 +57,7 @@ gazelle_binary(
 | `thrift_tree_exclude <pattern>` | Skips files of the tree whose base name matches the glob. Not inherited. |
 | `thrift_srcs_dir <dir>` | `srcs` are `<dir>/<base>.thrift`, for files that another rule of the package writes, with `strip_include_prefix = "<dir>"`. |
 | `thrift_cpp_include <header> <label>` | A `cpp_include` of `<header>` adds `<label>` to the library's hint. Headers without a directive are ignored. |
+| `thrift_cc_include_prefix <path>` | One `cc_thrift_hint` named `cc_thrift_include_prefix` per package, with `include_prefix = <path>`, named in `aspect_hints` of every library there. `{package}` stands for the package path, and the empty segments it leaves in the root package are dropped: `vendor/{package}` gives `vendor` there, and `{package}` alone gives no hint. An empty value turns it off for the package and its subpackages. |
 | `thrift_cc_rule <template> [attr=value...]` | One `cc_thrift_library` per library, named by the template, which may use `{base}`. `visibility` and `tags` become one-element lists, `True` and `False` booleans, anything else a string. Repeatable; a package that sets one replaces the inherited ones. |
 | `thrift_visibility <label>` | Repeatable and inherited: `visibility` of the `thrift_library`. |
 | `thrift_options_comment <generator> <marker>` | A `// <marker>: a,b` (or `=`) line comment in the file; the first one counts. It gives the `generator_options` of `<generator>`. |
@@ -66,13 +69,15 @@ gazelle_binary(
 - Gazelle removes a `thrift_library` or `cc_thrift_library` of the package that it did not
   generate in this run, hand-written ones included. Put `# keep` on the line before a rule to
   keep it.
-- A `cc_thrift_hint` whose name ends in `_cc_hint` is Gazelle's: if Gazelle does not generate
-  it, it is removed, even when written by hand. Name your own hints any other way.
-- In `aspect_hints`, Gazelle adds or removes only its own `<library>_cc_hint` and keeps every
-  other entry, in its order: the attribute is shared with other aspects.
+- A `cc_thrift_hint` whose name ends in `_cc_hint`, or that is called `cc_thrift_include_prefix`,
+  is Gazelle's: if Gazelle does not generate it, it is removed, even when written by hand. Name
+  your own hints any other way.
+- In `aspect_hints`, Gazelle adds or removes only its own `<library>_cc_hint` and
+  `cc_thrift_include_prefix` and keeps every other entry, in its order: the attribute is shared
+  with other aspects.
 - An `aspect_hints` that is not a plain list, such as a `select`, is left as it is. When the
-  library needs its hint, the log names the label to add by hand: `Add ":<library>_cc_hint" to
-  it by hand`.
+  library needs its hints, the log names each label to add by hand: `Add ":<library>_cc_hint" to
+  it by hand`, and `Add ":cc_thrift_include_prefix" to it by hand` with `thrift_cc_include_prefix`.
 - With `# gazelle:map_kind`, Gazelle finds and updates its rules under the mapped kind. When
   several kinds map to the same wrapper, for example `thrift_library` and `cc_thrift_library`,
   or a kind of another language, Gazelle cannot tell which rules of that kind are its own: it

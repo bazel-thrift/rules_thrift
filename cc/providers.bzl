@@ -1,5 +1,7 @@
 """Providers of the C++ rules: the generated library, the C++ thrift toolchain and the C++ hint."""
 
+load("@bazel_skylib//lib:paths.bzl", "paths")
+
 def _check(field, value, expected_type):
     if type(value) != expected_type:
         fail("CcThriftInfo.%s must be a %s, got %s %r" % (field, expected_type, type(value), value))
@@ -40,18 +42,41 @@ CcThriftToolchainInfo = provider(
     },
 )
 
-def _cc_thrift_hint_info_init(*, cc_info):
+def include_prefix_error(prefix):
+    """Returns why prefix cannot be an include_prefix of CcThriftHintInfo, or "" when it can.
+
+    Args:
+      prefix: the include_prefix to check; "" means none and is valid.
+
+    Returns:
+      An error message, or "".
+    """
+    if not prefix:
+        return ""
+    if prefix.startswith("/") or prefix.endswith("/") or prefix in (".", "..") or prefix.startswith("../") or paths.normalize(prefix) != prefix:
+        return "include_prefix %r must be a normalized relative path inside the repository" % prefix
+    return ""
+
+def _cc_thrift_hint_info_init(*, cc_info, include_prefix = ""):
     if not hasattr(cc_info, "compilation_context") or not hasattr(cc_info, "linking_context"):
         fail("CcThriftHintInfo.cc_info must be a CcInfo, got %s %r" % (type(cc_info), cc_info))
-    return {"cc_info": cc_info}
+    if type(include_prefix) != "string":
+        fail("CcThriftHintInfo.include_prefix must be a string, got %s %r" % (type(include_prefix), include_prefix))
+    error = include_prefix_error(include_prefix)
+    if error:
+        fail("CcThriftHintInfo.%s" % error)
+    return {"cc_info": cc_info, "include_prefix": include_prefix}
 
 CcThriftHintInfo, _new_cc_thrift_hint_info = provider(
-    doc = """The C++ libraries that the code generated for a thrift target depends on.
+    doc = """The C++ libraries that the code generated for a thrift target depends on, and where its headers go.
 
 A target that returns it, put in aspect_hints of a thrift target, adds cc_info to the
-generated code. The constructor checks that cc_info is a CcInfo.""",
+generated code and, when include_prefix is set, puts the generated headers under it. The
+constructor checks that cc_info is a CcInfo and that include_prefix is "" or a normalized
+relative path.""",
     fields = {
         "cc_info": "CcInfo: what the generated code compiles and links against, besides the runtime.",
+        "include_prefix": "str: the directory that the paths of the generated headers start with, before their path under the include root, or \"\" for none.",
     },
     init = _cc_thrift_hint_info_init,
 )

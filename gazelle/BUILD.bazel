@@ -29,6 +29,10 @@ go_test(
         "generate_test.go",
     ],
     embed = [":gazelle"],
+    deps = [
+        "@gazelle//config",
+        "@gazelle//rule",
+    ],
 )
 
 gazelle_binary(
@@ -45,6 +49,8 @@ gazelle_binary(
     "ambiguous_include",
     "ambiguous_kind_map",
     "cc_hint",
+    "include_prefix",
+    "include_prefix_package",
     "mapped_hints",
     "package_root",
     "per_directory",

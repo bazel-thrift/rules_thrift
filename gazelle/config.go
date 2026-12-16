@@ -24,11 +24,28 @@ const (
 	optionsCommentDirective  = "thrift_options_comment"
 	defaultOptionsDirective  = "thrift_default_options"
 	generatorOptionDirective = "thrift_generator_option"
+	ccIncludePrefixDirective = "thrift_cc_include_prefix"
 )
 
 type ccRule struct {
 	nameTemplate string
 	attrs        map[string]string
+}
+
+// packageToken in # gazelle:thrift_cc_include_prefix stands for the path of the package.
+const packageToken = "{package}"
+
+// ccIncludePrefixFor returns the include_prefix of the C++ hint for the libraries of pkg, or "".
+// The root package is "", so the segments that {package} leaves empty there are dropped:
+// vendor/{package} gives vendor, and {package} alone gives no hint.
+func (tc *thriftConfig) ccIncludePrefixFor(pkg string) string {
+	var segments []string
+	for _, segment := range strings.Split(strings.ReplaceAll(tc.ccIncludePrefix, packageToken, pkg), "/") {
+		if segment != "" {
+			segments = append(segments, segment)
+		}
+	}
+	return strings.Join(segments, "/")
 }
 
 type thriftConfig struct {
@@ -43,6 +60,7 @@ type thriftConfig struct {
 	optionsComments map[string]string
 	defaultOptions  map[string][]string
 	extraOptions    map[string]map[string][]string
+	ccIncludePrefix string
 }
 
 func getThriftConfig(c *config.Config) *thriftConfig {
@@ -91,7 +109,7 @@ func (*thriftLang) RegisterFlags(fs *flag.FlagSet, cmd string, c *config.Config)
 func (*thriftLang) CheckFlags(fs *flag.FlagSet, c *config.Config) error { return nil }
 
 func (*thriftLang) KnownDirectives() []string {
-	return []string{libraryNameDirective, treeDirective, treeExcludeDirective, includeRootDirective, srcsDirDirective, cppIncludeDirective, ccRuleDirective, visibilityDirective, optionsCommentDirective, defaultOptionsDirective, generatorOptionDirective}
+	return []string{libraryNameDirective, treeDirective, treeExcludeDirective, includeRootDirective, srcsDirDirective, cppIncludeDirective, ccRuleDirective, visibilityDirective, optionsCommentDirective, defaultOptionsDirective, generatorOptionDirective, ccIncludePrefixDirective}
 }
 
 func (*thriftLang) Configure(c *config.Config, rel string, f *rule.File) {
@@ -128,6 +146,13 @@ func (*thriftLang) Configure(c *config.Config, rel string, f *rule.File) {
 			tc.includeRoots = append(tc.includeRoots, root)
 		case srcsDirDirective:
 			tc.srcsDir = d.Value
+		case ccIncludePrefixDirective:
+			prefix := strings.TrimSpace(d.Value)
+			if prefix != "" && prefix != packageToken && (strings.HasPrefix(prefix, "/") || path.Clean(prefix) != prefix || prefix == "." || prefix == ".." || strings.HasPrefix(prefix, "../")) {
+				log.Printf("%s: # gazelle:%s wants a normalized relative path or %s, got %q", f.Path, ccIncludePrefixDirective, packageToken, d.Value)
+				continue
+			}
+			tc.ccIncludePrefix = prefix
 		case cppIncludeDirective:
 			fields := strings.Fields(d.Value)
 			if len(fields) != 2 {
