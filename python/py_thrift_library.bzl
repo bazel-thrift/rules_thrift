@@ -73,7 +73,7 @@ def format_label(label):
     """
     if not label.repo_name:
         return "//%s:%s" % (label.package, label.name)
-    return "@%s//%s:%s" % (label.repo_name, label.package, label.name)
+    return str(label)
 
 def aspect_name_error(name):
     """Returns why name cannot name a py_thrift_aspect, or empty string when it can.

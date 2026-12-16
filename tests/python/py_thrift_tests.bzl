@@ -763,7 +763,7 @@ def _test_aspect_name_errors_impl(env, _target):
     env.expect.that_str(aspect_name_error("custom_2")).equals("")
     env.expect.that_str(format_label(Label("//tests/python:foo"))).equals("//tests/python:foo")
     env.expect.that_str(format_label(Label("//:root_target"))).equals("//:root_target")
-    env.expect.that_str(format_label(Label("@bazel_skylib//lib:paths.bzl"))).contains("//lib:paths.bzl")
+    env.expect.that_str(format_label(Label("@bazel_skylib//lib:paths.bzl"))).equals(str(Label("@bazel_skylib//lib:paths.bzl")))
     env.expect.that_bool(format_label(Label("//tests/python:foo")).startswith("@")).equals(False)
 
 def _test_include_path_validation(name):
