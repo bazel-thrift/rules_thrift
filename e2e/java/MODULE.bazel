@@ -1,0 +1,42 @@
+module(name = "rules_thrift_e2e_java")
+
+bazel_dep(name = "rules_thrift")
+local_path_override(
+    module_name = "rules_thrift",
+    path = "../..",
+)
+
+bazel_dep(name = "bazel_skylib", version = "1.7.1")
+bazel_dep(name = "rules_cc", version = "0.2.18")
+bazel_dep(name = "rules_java", version = "8.16.1")
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+http_archive(
+    name = "apache_thrift",
+    build_file = "//:apache_thrift.BUILD.bazel",
+    sha256 = "794a0e455787960d9f27ab92c38e34da27e8deeda7a5db0e59dc64a00df8a1e5",
+    strip_prefix = "thrift-0.22.0",
+    urls = ["https://archive.apache.org/dist/thrift/0.22.0/thrift-0.22.0.tar.gz"],
+)
+
+http_file(
+    name = "libthrift",
+    downloaded_file_path = "libthrift-0.22.0.jar",
+    sha256 = "dfd26d55b0c88e065ec795cdf8a823128021eebd310e4895cbb4289b56445383",
+    urls = ["https://repo1.maven.org/maven2/org/apache/thrift/libthrift/0.22.0/libthrift-0.22.0.jar"],
+)
+
+http_file(
+    name = "slf4j_api",
+    downloaded_file_path = "slf4j-api-1.7.36.jar",
+    sha256 = "d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0",
+    urls = ["https://repo1.maven.org/maven2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar"],
+)
+
+register_toolchains(
+    "//:apache_thrift_toolchain",
+    "//:apache_java_thrift_toolchain",
+)

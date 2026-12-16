@@ -1,0 +1,22 @@
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+
+toolchain_type(
+    name = "toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+bzl_library(
+    name = "defs",
+    srcs = [
+        "defs.bzl",
+        "java_thrift_library.bzl",
+        "java_thrift_toolchain.bzl",
+        "providers.bzl",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//thrift:defs",
+        "@bazel_skylib//lib:paths",
+        "@rules_java//java/common",
+    ],
+)

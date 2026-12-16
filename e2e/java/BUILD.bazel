@@ -1,0 +1,38 @@
+load("@rules_java//java:java_import.bzl", "java_import")
+load("@rules_thrift//java:defs.bzl", "java_thrift_toolchain")
+load("@rules_thrift//thrift:defs.bzl", "thrift_toolchain")
+
+java_import(
+    name = "slf4j_api",
+    jars = ["@slf4j_api//file"],
+)
+
+java_import(
+    name = "libthrift",
+    jars = ["@libthrift//file"],
+    visibility = ["//visibility:public"],
+    exports = [":slf4j_api"],
+)
+
+thrift_toolchain(
+    name = "apache_thrift",
+    compiler = "@apache_thrift//:thrift",
+)
+
+toolchain(
+    name = "apache_thrift_toolchain",
+    toolchain = ":apache_thrift",
+    toolchain_type = "@rules_thrift//thrift:toolchain_type",
+)
+
+java_thrift_toolchain(
+    name = "apache_java_thrift",
+    generator_options = ["generated_annotations=suppress"],
+    runtime = [":libthrift"],
+)
+
+toolchain(
+    name = "apache_java_thrift_toolchain",
+    toolchain = ":apache_java_thrift",
+    toolchain_type = "@rules_thrift//java:toolchain_type",
+)

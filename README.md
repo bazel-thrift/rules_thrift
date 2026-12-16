@@ -137,12 +137,36 @@ variants with the same name declare the same outputs, and Bazel reports conflict
 Two variants cannot be applied on the same aspect path: a rule of your own that puts both on one
 attribute fails with a provider returned twice. Use one `cc_thrift_library_rule` per variant.
 
+## Java
+
+`java_thrift_library` gives a `JavaInfo` for `thrift_library` targets, and
+`java_thrift_toolchain` names the generator and the runtime:
+
+```starlark
+load("@rules_thrift//java:defs.bzl", "java_thrift_library", "java_thrift_toolchain")
+
+java_thrift_toolchain(
+    name = "apache_java_thrift",
+    generator_options = ["generated_annotations=suppress"],
+    runtime = ["@maven//:org_apache_thrift_libthrift"],
+)
+
+java_thrift_library(
+    name = "shapes_java",
+    deps = [":shapes_thrift"],
+)
+```
+
+Register it with a `toolchain()` of type `@rules_thrift//java:toolchain_type`. `e2e/java` uses the
+Apache Thrift compiler and `libthrift`.
+
 ## Toolchains
 
 | Type | Rule | Provides |
 |---|---|---|
 | `@rules_thrift//thrift:toolchain_type` | `thrift_toolchain` | The compiler, its flags, data and environment |
 | `@rules_thrift//cc:toolchain_type` | `cc_thrift_toolchain` | Generator, its options, the runtime `CcInfo`, compile flags and the include path validator |
+| `@rules_thrift//java:toolchain_type` | `java_thrift_toolchain` | Generator, its options, the runtime `JavaInfo` and javac flags |
 
 The rules do not depend on a particular compiler. `e2e/fbthrift` registers the `thrift1`
 compiler and `protocol` runtime of the `fbthrift` module:

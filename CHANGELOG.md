@@ -16,6 +16,7 @@
 
 ### Added
 
+- `java_thrift_library` and `java_thrift_toolchain` in `@rules_thrift//java:defs.bzl`: Java code generated and compiled once per `thrift_library` through an aspect, packed into a source jar and compiled with `java_common.compile`. The classes of a library export those of its deps. `e2e/java` builds the Apache Thrift 0.22.0 compiler and round-trips a struct through the compact and binary protocols of `libthrift`.
 - `bzl_library` targets `@rules_thrift//thrift:defs` and `@rules_thrift//cc:defs`, for the Stardoc of macros and rules that load the API.
 - An API reference generated with Stardoc, `docs/thrift.md` and `docs/cc.md`, and a README for the Gazelle extension with its directives and the rules it owns.
 - The C++ aspect fails the build when an `include` path names files under two include roots of a library's closure, through a validation action (`ThriftCcValidateIncludePaths`) that names both files and their libraries. `--norun_validations` skips it. The check runs `include_path_validator` of `cc_thrift_toolchain`, a C++ tool built for the execution platform by default, which can be replaced by a prebuilt one.
