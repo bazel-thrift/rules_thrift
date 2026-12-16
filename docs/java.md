@@ -143,7 +143,7 @@ An aspect.
 <pre>
 load("@rules_thrift//java:defs.bzl", "java_thrift_library_rule")
 
-java_thrift_library_rule(<a href="#java_thrift_library_rule-aspect">aspect</a>, <a href="#java_thrift_library_rule-java_thrift_toolchain_type">java_thrift_toolchain_type</a>)
+java_thrift_library_rule(<a href="#java_thrift_library_rule-aspect">aspect</a>)
 </pre>
 
 Returns a java_thrift_library rule that generates Java through the given aspect.
@@ -154,7 +154,6 @@ Returns a java_thrift_library rule that generates Java through the given aspect.
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
 | <a id="java_thrift_library_rule-aspect"></a>aspect |  an aspect from java_thrift_aspect.   |  none |
-| <a id="java_thrift_library_rule-java_thrift_toolchain_type"></a>java_thrift_toolchain_type |  the java_thrift_toolchain_type passed to java_thrift_aspect, as a Label. The rule fails in analysis when a dep was generated with another type.   |  none |
 
 **RETURNS**
 

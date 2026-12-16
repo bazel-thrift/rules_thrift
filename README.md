@@ -171,8 +171,9 @@ has through `bazel_tools`, so `rules_thrift` asks for no newer version than Baze
   source jar holds only `META-INF/rules_thrift/srcjar`, an empty entry that zipper needs.
 - The runtime of the toolchain is a dep of every generated jar, not an export: code that uses its
   classes, such as `TSerializer`, depends on it itself.
-- `java_thrift_aspect(name, ...)` and `java_thrift_library_rule(aspect, java_thrift_toolchain_type)`
-  make variants, as for C++, under `_java_thrift_<name>`; the default one is `java`.
+- `java_thrift_aspect(name, ...)` and `java_thrift_library_rule(aspect)` make variants under
+  `_java_thrift_<name>`; the default one is `java`. Unlike `cc_thrift_library_rule`, the rule takes
+  no toolchain type: it resolves no toolchain, since its only validation needs none.
 - Two validation actions run on the closure of each library: `ThriftJavaValidateIncludePaths`, with
   the `include_path_validator` of `java_thrift_toolchain` (the C++ one by default), and
   `ThriftJavaValidateClassPaths`, which fails when two `thrift_library` targets generate the same
