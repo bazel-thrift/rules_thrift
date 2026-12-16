@@ -218,7 +218,8 @@ def _test_include_path_validation_impl(env, target):
     )
 
 def _test_class_path_validation(name):
-    util.helper_target(thrift_library, name = name + "_dep", srcs = ["many/m1.thrift"])
+    util.helper_target(thrift_library, name = name + "_base", srcs = ["other.thrift"])
+    util.helper_target(thrift_library, name = name + "_dep", srcs = ["many/m1.thrift"], deps = [name + "_base"])
     util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"], deps = [name + "_dep"])
     _aspect_test(name, _test_class_path_validation_impl, name + "_subject")
 
@@ -261,8 +262,11 @@ def _test_library_class_paths_impl(env, target):
     env.expect.that_collection(argv[argv.index("--trees") + 1:argv.index("--manifests")]).contains_exactly([])
     env.expect.that_collection([path.rsplit("/", 1)[1] for path in argv[argv.index("--manifests") + 1:]]).contains_exactly([
         "test_library_class_paths_left.classes",
-        "test_library_class_paths_common.classes",
         "test_library_class_paths_right.classes",
+    ])
+    env.expect.that_collection([f.short_path for f in action.actual.inputs.to_list() if f.short_path.endswith(".classes")]).contains_exactly([
+        "tests/java/_java_thrift_java/test_library_class_paths_left.classes",
+        "tests/java/_java_thrift_java/test_library_class_paths_right.classes",
     ])
     env.expect.that_target(target).output_group("_validation").contains_exactly([
         "tests/java/_java_thrift_library/test_library_class_paths_subject.classes",

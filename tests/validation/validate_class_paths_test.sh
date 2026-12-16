@@ -60,7 +60,8 @@ x/C.java${tab}//p:lib"
 
 params //p:lib --trees "$work/t1" --manifests "$work/dep.classes" "$work/dep.classes"
 run "deps with other files" pass "x/A.java${tab}//p:lib
-x/B.java${tab}//p:lib"
+x/B.java${tab}//p:lib
+y/D.java${tab}//p:dep"
 
 params //p:lib --trees "$work/t1" --manifests "$work/other.classes"
 run "a dep generates the same file" 1 "//p:lib and //p:other both generate x/A.java, so the classpath has two classes with one name"
@@ -69,7 +70,8 @@ params "" --trees --manifests "$work/dep.classes" "$work/third.classes"
 run "two deps generate the same file" 1 "//p:dep and //p:third both generate y/D.java"
 
 params "" --trees --manifests "$work/dep.classes" "$work/other.classes"
-run "deps without a clash" pass ""
+run "deps without a clash" pass "x/A.java${tab}//p:other
+y/D.java${tab}//p:dep"
 
 params //p:lib --trees "$work/t1" "$work/dup" --manifests
 run "two files of one library" 1 "two .thrift files of //p:lib both generate x/A.java"
