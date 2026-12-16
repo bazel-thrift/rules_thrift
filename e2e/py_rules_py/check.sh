@@ -4,7 +4,7 @@ bazel_command=${BAZEL:-bazel}
 
 $bazel_command test //...
 
-$bazel_command build --remote_download_toplevel //:_stub_demo_py_pyi //:_stub_demo_empty_init_py_pyi //:_alpha_py_pyi
+$bazel_command build --remote_download_outputs=toplevel //:_stub_demo_py_pyi //:_stub_demo_empty_init_py_pyi //:_alpha_py_pyi
 grep -q "class Greeting:" bazel-bin/schemas/_py_thrift_synth/greeting/pyi/synth/greeting/ttypes.pyi
 test ! -e bazel-bin/schemas/_py_thrift_synth/greeting/pyi/synth/__init__.pyi
 test ! -e bazel-bin/schemas/_py_thrift_synth/greeting/pyi/synth/greeting/__init__.pyi
