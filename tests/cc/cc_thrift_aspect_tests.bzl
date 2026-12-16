@@ -1,10 +1,11 @@
 """Analysis tests for the C++ aspect and cc_thrift_library."""
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:util.bzl", "util")
-load("//cc:defs.bzl", "CcThriftInfo", "cc_thrift_library", "default_cc_thrift_aspect")
+load("//cc:defs.bzl", "CcThriftHintInfo", "CcThriftInfo", "cc_thrift_hint", "cc_thrift_library", "default_cc_thrift_aspect")
 load("//thrift:defs.bzl", "thrift_library")
 
 _FAKE_TOOLCHAINS = [
@@ -18,6 +19,14 @@ _APACHE_SHAPED_TOOLCHAINS = [
 ]
 
 _ASPECT_ACTIONS = util.make_testing_aspect(aspects = [default_cc_thrift_aspect])
+
+def _foreign_hint_impl(ctx):
+    return [CcThriftHintInfo(cc_info = CcInfo(), include_prefix = ctx.attr.include_prefix)]
+
+_foreign_hint = rule(
+    implementation = _foreign_hint_impl,
+    attrs = {"include_prefix": attr.string()},
+)
 
 def _aspect_test(name, impl, target, toolchains = _FAKE_TOOLCHAINS, expect_failure = False):
     analysis_test(
@@ -419,6 +428,199 @@ def _test_include_path_validation_impl(env, target):
         "tests/cc/_cc_thrift_cc/test_include_path_validation_subject.include_paths",
     ])
 
+def _test_include_prefix_at_include_root(name):
+    util.helper_target(cc_thrift_hint, name = name + "_hint", include_prefix = "legacy/headers")
+    util.helper_target(
+        thrift_library,
+        name = name + "_subject",
+        srcs = ["default.thrift"],
+        strip_include_prefix = ".",
+        aspect_hints = [":" + name + "_hint"],
+    )
+    _aspect_test(name, _test_include_prefix_at_include_root_impl, name + "_subject")
+
+def _test_include_prefix_at_include_root_impl(env, target):
+    action = env.expect.that_target(target).action_named("ThriftCcGen")
+    action.contains_flag_values([("--gen", "mstch_cpp2:include_prefix=legacy/headers")])
+    env.expect.that_collection(_flag_values(action, "-I")).contains_exactly(["tests/cc"])
+    env.expect.that_collection(_flag_values(action, "-out")).contains_predicate(matching.str_endswith(
+        "/bin/tests/cc/_cc_thrift_cc/test_include_prefix_at_include_root_subject/default/gen/legacy/headers/gen-cpp2",
+    ))
+
+def _test_include_prefix_under_include_root(name):
+    util.helper_target(cc_thrift_hint, name = name + "_hint", include_prefix = "vendor")
+    util.helper_target(
+        thrift_library,
+        name = name + "_subject",
+        srcs = ["default.thrift"],
+        aspect_hints = [":" + name + "_hint"],
+    )
+    _aspect_test(name, _test_include_prefix_under_include_root_impl, name + "_subject")
+
+def _test_include_prefix_under_include_root_impl(env, target):
+    action = env.expect.that_target(target).action_named("ThriftCcGen")
+    action.contains_flag_values([("--gen", "mstch_cpp2:include_prefix=vendor/tests/cc")])
+    env.expect.that_collection(_flag_values(action, "-out")).contains_predicate(matching.str_endswith(
+        "/bin/tests/cc/_cc_thrift_cc/test_include_prefix_under_include_root_subject/default/gen/vendor/tests/cc/gen-cpp2",
+    ))
+
+def _test_two_include_prefixes(name):
+    util.helper_target(cc_thrift_hint, name = name + "_a", include_prefix = "a")
+    util.helper_target(cc_thrift_hint, name = name + "_b", include_prefix = "b")
+    util.helper_target(
+        thrift_library,
+        name = name + "_subject",
+        srcs = ["default.thrift"],
+        aspect_hints = [":" + name + "_a", ":" + name + "_b"],
+    )
+    _aspect_test(name, _test_two_include_prefixes_impl, name + "_subject", expect_failure = True)
+
+def _test_two_include_prefixes_impl(env, target):
+    env.expect.that_target(target).failures().contains_predicate(
+        matching.str_matches("*at most one hint may set it*"),
+    )
+
+def _test_empty_hint(name):
+    util.helper_target(cc_thrift_hint, name = name + "_subject")
+    analysis_test(
+        name = name,
+        impl = _test_empty_hint_impl,
+        target = name + "_subject",
+        expect_failure = True,
+    )
+
+def _test_empty_hint_impl(env, target):
+    env.expect.that_target(target).failures().contains_predicate(
+        matching.str_matches("*set deps, include_prefix or both*"),
+    )
+
+def _test_include_prefix_not_normalized(name):
+    util.helper_target(cc_thrift_hint, name = name + "_subject", include_prefix = "../outside")
+    analysis_test(
+        name = name,
+        impl = _test_include_prefix_not_normalized_impl,
+        target = name + "_subject",
+        expect_failure = True,
+    )
+
+def _test_include_prefix_not_normalized_impl(env, target):
+    env.expect.that_target(target).failures().contains_predicate(
+        matching.str_matches("*must be a normalized relative path*"),
+    )
+
+def _test_two_equal_include_prefixes(name):
+    util.helper_target(cc_thrift_hint, name = name + "_a", include_prefix = "same")
+    util.helper_target(cc_thrift_hint, name = name + "_b", include_prefix = "same")
+    util.helper_target(
+        thrift_library,
+        name = name + "_subject",
+        srcs = ["default.thrift"],
+        aspect_hints = [":" + name + "_a", ":" + name + "_b"],
+    )
+    _aspect_test(name, _test_two_include_prefixes_impl, name + "_subject", expect_failure = True)
+
+def _test_foreign_hint_parent_prefix(name):
+    util.helper_target(_foreign_hint, name = name + "_subject", include_prefix = "../x")
+    analysis_test(
+        name = name,
+        impl = _test_foreign_hint_rejected_impl,
+        target = name + "_subject",
+        expect_failure = True,
+    )
+
+def _test_foreign_hint_absolute_prefix(name):
+    util.helper_target(_foreign_hint, name = name + "_subject", include_prefix = "/abs")
+    analysis_test(
+        name = name,
+        impl = _test_foreign_hint_rejected_impl,
+        target = name + "_subject",
+        expect_failure = True,
+    )
+
+def _test_foreign_hint_rejected_impl(env, target):
+    env.expect.that_target(target).failures().contains_predicate(
+        matching.str_matches("*CcThriftHintInfo.include_prefix*must be a normalized relative path*"),
+    )
+
+def _own_libraries_to_link(target):
+    prefix = "lib%s" % target.label.name
+    return [
+        library
+        for linker_input in target[CcThriftInfo].cc_info.linking_context.linker_inputs.to_list()
+        for library in linker_input.libraries
+        if [archive for archive in [library.static_library, library.pic_static_library] if archive and archive.basename.startswith(prefix)]
+    ]
+
+def _one_archive_of_the_aspect_impl(env, target):
+    built = [
+        output.short_path
+        for action in target.actions
+        if action.mnemonic == "CppArchive"
+        for output in action.outputs.to_list()
+    ]
+    archives = [f.short_path for f in target[CcThriftInfo].archives.to_list()]
+    env.expect.that_collection(archives).has_size(1)
+    env.expect.that_collection(built).contains_at_least(archives)
+    libraries = _own_libraries_to_link(target)
+    env.expect.that_collection(libraries).has_size(1)
+    linked = [
+        archive.short_path
+        for library in libraries
+        for archive in [library.static_library, library.pic_static_library]
+        if archive
+    ]
+    env.expect.that_collection(linked).contains_exactly(built)
+
+def _one_archive_of_the_library_impl(env, target):
+    archives = [f.basename for f in target[DefaultInfo].files.to_list()]
+    env.expect.that_collection(archives).has_size(1)
+    env.expect.that_collection(archives).contains_predicate(matching.str_matches("lib%s_thrift*.a" % target.label.name.removesuffix("_subject")))
+
+def _one_archive_config(force_pic, compilation_mode):
+    return {
+        "//command_line_option:compilation_mode": compilation_mode,
+        "//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS,
+        "//command_line_option:force_pic": force_pic,
+    }
+
+def _one_archive_of_the_library_test(name, force_pic, compilation_mode):
+    util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
+    util.helper_target(cc_thrift_library, name = name + "_subject", deps = [name + "_thrift"])
+    analysis_test(
+        name = name,
+        impl = _one_archive_of_the_library_impl,
+        target = name + "_subject",
+        config_settings = _one_archive_config(force_pic, compilation_mode),
+    )
+
+def _one_archive_of_the_aspect_test(name, force_pic, compilation_mode):
+    util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"])
+    analysis_test(
+        name = name,
+        impl = _one_archive_of_the_aspect_impl,
+        target = name + "_subject",
+        testing_aspect = _ASPECT_ACTIONS,
+        config_settings = _one_archive_config(force_pic, compilation_mode),
+    )
+
+def _test_one_archive(name):
+    _one_archive_of_the_library_test(name, force_pic = False, compilation_mode = "fastbuild")
+
+def _test_one_archive_in_opt(name):
+    _one_archive_of_the_library_test(name, force_pic = False, compilation_mode = "opt")
+
+def _test_one_archive_with_force_pic(name):
+    _one_archive_of_the_library_test(name, force_pic = True, compilation_mode = "opt")
+
+def _test_one_archive_of_the_aspect(name):
+    _one_archive_of_the_aspect_test(name, force_pic = False, compilation_mode = "fastbuild")
+
+def _test_one_archive_of_the_aspect_in_opt(name):
+    _one_archive_of_the_aspect_test(name, force_pic = False, compilation_mode = "opt")
+
+def _test_one_archive_of_the_aspect_with_force_pic(name):
+    _one_archive_of_the_aspect_test(name, force_pic = True, compilation_mode = "opt")
+
 def cc_thrift_aspect_test_suite(name):
     """Declares the analysis tests for the C++ aspect and cc_thrift_library.
 
@@ -445,5 +647,19 @@ def cc_thrift_aspect_test_suite(name):
             _test_same_basename,
             _test_foreign_rule_shares_outputs,
             _test_include_path_validation,
+            _test_include_prefix_at_include_root,
+            _test_include_prefix_under_include_root,
+            _test_two_include_prefixes,
+            _test_empty_hint,
+            _test_include_prefix_not_normalized,
+            _test_two_equal_include_prefixes,
+            _test_foreign_hint_parent_prefix,
+            _test_foreign_hint_absolute_prefix,
+            _test_one_archive,
+            _test_one_archive_in_opt,
+            _test_one_archive_with_force_pic,
+            _test_one_archive_of_the_aspect,
+            _test_one_archive_of_the_aspect_in_opt,
+            _test_one_archive_of_the_aspect_with_force_pic,
         ],
     )

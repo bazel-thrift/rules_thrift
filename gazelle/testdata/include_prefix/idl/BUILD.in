@@ -1,0 +1,6 @@
+# gazelle:thrift_tree idl
+# gazelle:thrift_include_root idl/idl/defs
+# gazelle:thrift_srcs_dir preprocessed
+# gazelle:thrift_cpp_include common/hash/dense_map.h //common/hash:dense_map
+# gazelle:thrift_cc_include_prefix {package}
+# gazelle:exclude idl

@@ -9,12 +9,13 @@ Public API for C++ code generated from thrift.
 <pre>
 load("@rules_thrift//cc:defs.bzl", "cc_thrift_hint")
 
-cc_thrift_hint(<a href="#cc_thrift_hint-name">name</a>, <a href="#cc_thrift_hint-deps">deps</a>)
+cc_thrift_hint(<a href="#cc_thrift_hint-name">name</a>, <a href="#cc_thrift_hint-deps">deps</a>, <a href="#cc_thrift_hint-include_prefix">include_prefix</a>)
 </pre>
 
 The C++ libraries that the code generated from a thrift target needs, such as the ones
-that its cpp_include statements name. Put it in aspect_hints of the thrift target. It returns
-CcThriftHintInfo, not CcInfo, so a C++ library put in aspect_hints for another reason is ignored.
+that its cpp_include statements name, and the directory its headers go under. Put it in
+aspect_hints of the thrift target. It returns CcThriftHintInfo, not CcInfo, so a C++ library put
+in aspect_hints for another reason is ignored.
 
 **ATTRIBUTES**
 
@@ -22,7 +23,8 @@ CcThriftHintInfo, not CcInfo, so a C++ library put in aspect_hints for another r
 | Name  | Description | Type | Mandatory | Default |
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="cc_thrift_hint-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
-| <a id="cc_thrift_hint-deps"></a>deps |  The C++ libraries the generated code compiles and links against.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
+| <a id="cc_thrift_hint-deps"></a>deps |  The C++ libraries the generated code compiles and links against.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
+| <a id="cc_thrift_hint-include_prefix"></a>include_prefix |  A directory that the generated header paths start with: headers are included as <include_prefix>/<path under the include root>/<output_dir>/<file>. It keeps the header paths of an existing C++ code base when include paths are shorter, for example include_prefix = "schemas" for #include "schemas/gen-cpp2/ads_types.h" from a file included by its bare name. At most one hint of a thrift target may set it. Only include statements without a directory reach these headers: for an include with a directory, thrift1 writes the C++ include from that directory alone, without include_prefix. Files of such a target include each other by bare name, and the files they include need the same hint and the same path under their include root.   | String | optional |  `""`  |
 
 
 <a id="cc_thrift_library"></a>
@@ -42,9 +44,10 @@ rule that reach the same thrift_library share its objects. Headers are included 
 <prefix>/<output_dir of the toolchain>/<file>. The prefix is the directory of the .thrift file
 relative to its include root, so it matches the paths that `include` statements use; a file at
 its include root has no prefix. With the default include root, the repository root, the prefix
-is the package, for example #include "schemas/gen-cpp2/ads_types.h". Two libraries in the deps
-of one cc_thrift_library must not generate the same header paths: a validation action checks
-it, and --norun_validations skips it.
+is the package, for example #include "schemas/gen-cpp2/ads_types.h". A cc_thrift_hint with
+include_prefix in aspect_hints of the thrift_library puts that directory in front of the prefix.
+Two libraries in the deps of one cc_thrift_library must not generate the same header paths: a
+validation action checks it, and --norun_validations skips it.
 
 **ATTRIBUTES**
 
@@ -90,19 +93,22 @@ Declares C++ code generation. Register it with a toolchain() of type @rules_thri
 <pre>
 load("@rules_thrift//cc:defs.bzl", "CcThriftHintInfo")
 
-CcThriftHintInfo(*, <a href="#CcThriftHintInfo-cc_info">cc_info</a>)
+CcThriftHintInfo(*, <a href="#CcThriftHintInfo-cc_info">cc_info</a>, <a href="#CcThriftHintInfo-include_prefix">include_prefix</a>)
 </pre>
 
-The C++ libraries that the code generated for a thrift target depends on.
+The C++ libraries that the code generated for a thrift target depends on, and where its headers go.
 
 A target that returns it, put in aspect_hints of a thrift target, adds cc_info to the
-generated code. The constructor checks that cc_info is a CcInfo.
+generated code and, when include_prefix is set, puts the generated headers under it. The
+constructor checks that cc_info is a CcInfo and that include_prefix is "" or a normalized
+relative path.
 
 **FIELDS**
 
-| Name  | Description |
-| :------------- | :------------- |
-| <a id="CcThriftHintInfo-cc_info"></a>cc_info | CcInfo: what the generated code compiles and links against, besides the runtime. |
+| Name  | Description | Default Value |
+| :------------- | :------------- | :------------- |
+| <a id="CcThriftHintInfo-cc_info"></a>cc_info | CcInfo: what the generated code compiles and links against, besides the runtime. | none |
+| <a id="CcThriftHintInfo-include_prefix"></a>include_prefix | str: the directory that the paths of the generated headers start with, before their path under the include root, or "" for none. | `""` |
 
 
 <a id="CcThriftInfo"></a>
@@ -124,7 +130,7 @@ Every field is required. The constructor checks the type of each field, and fail
 | Name  | Description |
 | :------------- | :------------- |
 | <a id="CcThriftInfo-cc_info"></a>cc_info | CcInfo: the headers and archive of this thrift_library, with those of its deps, the runtime and the hints. |
-| <a id="CcThriftInfo-archives"></a>archives | depset[File]: the static library built for this thrift_library. |
+| <a id="CcThriftInfo-archives"></a>archives | depset[File]: the static library built for this thrift_library: the non-PIC one, or the PIC one when the toolchain builds no other. Linking reads both from cc_info. |
 | <a id="CcThriftInfo-generated_sources"></a>generated_sources | depset[File]: the generated directory of each .thrift file of this thrift_library and of all its deps. |
 
 

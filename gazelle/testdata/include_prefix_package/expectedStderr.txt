@@ -1,0 +1,1 @@
+gazelle: %WORKSPACEPATH%/bad/BUILD.bazel: # gazelle:thrift_cc_include_prefix wants a normalized relative path or {package}, got "../escape"

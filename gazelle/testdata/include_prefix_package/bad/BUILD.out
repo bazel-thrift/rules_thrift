@@ -1,0 +1,16 @@
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_hint")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+# gazelle:thrift_cc_include_prefix ../escape
+
+thrift_library(
+    name = "bad_thrift",
+    srcs = ["bad.thrift"],
+    aspect_hints = [":cc_thrift_include_prefix"],
+    strip_include_prefix = ".",
+)
+
+cc_thrift_hint(
+    name = "cc_thrift_include_prefix",
+    include_prefix = "vendor/bad",
+)

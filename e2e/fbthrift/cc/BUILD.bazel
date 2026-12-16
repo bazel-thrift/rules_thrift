@@ -36,6 +36,15 @@ cc_test(
 )
 
 cc_test(
+    name = "include_prefix_test",
+    srcs = ["include_prefix_test.cc"],
+    deps = [
+        "//prefixed:stroke_cc_thrift",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "hint_test",
     srcs = ["hint_test.cc"],
     deps = [

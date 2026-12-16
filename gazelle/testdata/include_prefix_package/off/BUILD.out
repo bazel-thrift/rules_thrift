@@ -1,0 +1,9 @@
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+# gazelle:thrift_cc_include_prefix
+
+thrift_library(
+    name = "off_thrift",
+    srcs = ["off.thrift"],
+    strip_include_prefix = ".",
+)
