@@ -699,7 +699,7 @@ def make_py_thrift_library(
             expected_thrift_raw = str(thrift),
             tags = tags,
             visibility = ["//visibility:private"],
-            **helper_kwargs
+            **helper_kwargs,
         )
         combined_deps = _combine_deps(deps, runtime_deps)
 
@@ -717,12 +717,12 @@ def make_py_thrift_library(
             sources_rule(
                 name = py_sources_name,
                 mode = "py",
-                **bridge_common
+                **bridge_common,
             )
             sources_rule(
                 name = pyi_sources_name,
                 mode = "pyi",
-                **bridge_common
+                **bridge_common,
             )
             pyi_lib_kwargs = dict(helper_kwargs)
             pyi_lib_kwargs[pyi_srcs_attr] = [":" + pyi_sources_name]
@@ -731,7 +731,7 @@ def make_py_thrift_library(
                 imports = [pyi_import],
                 tags = tags,
                 visibility = ["//visibility:private"],
-                **pyi_lib_kwargs
+                **pyi_lib_kwargs,
             )
             lib_kwargs = dict(kwargs)
             lib_kwargs[type_deps_attr] = [":" + pyi_lib_name]
@@ -743,7 +743,7 @@ def make_py_thrift_library(
                 data = data,
                 visibility = visibility,
                 tags = tags,
-                **lib_kwargs
+                **lib_kwargs,
             )
         else:
             if same_repo:
@@ -754,7 +754,7 @@ def make_py_thrift_library(
             sources_rule(
                 name = py_sources_name,
                 mode = "inline",
-                **bridge_common
+                **bridge_common,
             )
             py_library(
                 name = name,
@@ -764,7 +764,7 @@ def make_py_thrift_library(
                 data = data,
                 visibility = visibility,
                 tags = tags,
-                **kwargs
+                **kwargs,
             )
 
     return py_thrift_library
