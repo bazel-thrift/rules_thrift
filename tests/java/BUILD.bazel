@@ -1,3 +1,4 @@
+load(":java_no_cc_tests.bzl", "java_no_cc_test_suite")
 load(":java_provider_tests.bzl", "java_provider_test_suite")
 load(":java_thrift_aspect_tests.bzl", "java_thrift_aspect_test_suite")
 load(":java_variant_tests.bzl", "java_variant_test_suite")
@@ -7,3 +8,5 @@ java_thrift_aspect_test_suite(name = "java_thrift_aspect_tests")
 java_provider_test_suite(name = "java_provider_tests")
 
 java_variant_test_suite(name = "java_variant_tests")
+
+java_no_cc_test_suite(name = "java_no_cc_tests")
