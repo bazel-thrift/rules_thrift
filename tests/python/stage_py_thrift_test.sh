@@ -424,3 +424,80 @@ test -f "$TMPDIR/cs_inline/acme/cs/ttypes.py"
 test -f "$TMPDIR/cs_inline/acme/cs/ttypes.pyi"
 grep -q "^acme/cs/ttypes.py$" "$TMPDIR/cs_inline.manifest"
 grep -q "^acme/cs/ttypes.pyi$" "$TMPDIR/cs_inline.manifest"
+
+cat > "$TMPDIR/noop_compiler.sh" <<'EOF'
+#!/usr/bin/env sh
+exit 0
+EOF
+chmod 755 "$TMPDIR/noop_compiler.sh"
+
+cat > "$TMPDIR/compile_noop_py.txt" <<EOF
+--compiler
+$TMPDIR/noop_compiler.sh
+--owner
+//pkg:noop
+--init-policy
+all
+--py-gen
+py:enum,type_hints
+--py-out
+$TMPDIR/noop_py
+$TMPDIR/noop_py.manifest
+--pyi-out
+$TMPDIR/noop_pyi
+$TMPDIR/noop_pyi.manifest
+--include-roots
+.
+--sources
+$TMPDIR/demo.thrift
+EOF
+if "$STAGER" compile-stage "$TMPDIR/compile_noop_py.txt" 2>"$TMPDIR/noop_py.err"; then
+  echo "expected compile-stage with no-op generator producing 0 .py files to fail" >&2
+  exit 1
+fi
+grep -q "ThriftPyGen produced no .py files for //pkg:noop; does the compiler support generator 'py'?" "$TMPDIR/noop_py.err"
+
+cat > "$TMPDIR/compile_noop_pyi.txt" <<EOF
+--compiler
+$TMPDIR/noop_compiler.sh
+--owner
+//pkg:noop_pyi
+--init-policy
+all
+--pyi-gen
+mstch_pyi:strict
+--pyi-out
+$TMPDIR/noop_stub
+$TMPDIR/noop_stub.manifest
+--include-roots
+.
+--sources
+$TMPDIR/demo.thrift
+EOF
+if "$STAGER" compile-stage "$TMPDIR/compile_noop_pyi.txt" 2>"$TMPDIR/noop_pyi.err"; then
+  echo "expected compile-stage with no-op pyi_generator producing 0 .pyi files to fail" >&2
+  exit 1
+fi
+grep -q "ThriftPyiGen produced no .pyi files for //pkg:noop_pyi; does the compiler support generator 'mstch_pyi'?" "$TMPDIR/noop_pyi.err"
+
+cat > "$TMPDIR/compile_empty_srcs.txt" <<EOF
+--compiler
+$TMPDIR/noop_compiler.sh
+--owner
+//pkg:umbrella
+--init-policy
+all
+--py-gen
+py
+--py-out
+$TMPDIR/umbrella_py
+$TMPDIR/umbrella_py.manifest
+--pyi-out
+$TMPDIR/umbrella_pyi
+$TMPDIR/umbrella_pyi.manifest
+--include-roots
+.
+--sources
+EOF
+"$STAGER" compile-stage "$TMPDIR/compile_empty_srcs.txt"
+test -d "$TMPDIR/umbrella_py"
