@@ -529,6 +529,62 @@ int RunValidate(int argc, char** argv) {
 
   std::map<std::string, std::string> module_owner;
   std::set<std::tuple<std::string, std::string, std::string>> collisions;
+  struct SealedEntry {
+    std::string pkg_prefix;
+    std::string owner;
+    std::string rel;
+  };
+  std::map<std::string, std::vector<SealedEntry>> sealed_by_ext;
+  std::map<std::string, std::map<std::string, std::map<std::string, std::string>>>
+      dir_children_by_ext;
+
+  auto RecordModule = [&](const std::string& rel, const std::string& owner) {
+    auto inserted = module_owner.emplace(rel, owner);
+    if (!inserted.second && inserted.first->second != owner) {
+      const std::string& prev = inserted.first->second;
+      collisions.insert(
+          std::make_tuple(std::min(prev, owner), std::max(prev, owner), rel));
+    }
+    std::string ext;
+    if (EndsWith(rel, ".py")) {
+      ext = ".py";
+    } else if (EndsWith(rel, ".pyi")) {
+      ext = ".pyi";
+    } else {
+      return;
+    }
+
+    auto& dir_children = dir_children_by_ext[ext];
+    std::string::size_type pos = 0;
+    while ((pos = rel.find('/', pos)) != std::string::npos) {
+      std::string prefix = rel.substr(0, pos);
+      auto& owners = dir_children[prefix];
+      auto it = owners.find(owner);
+      if (it != owners.end()) {
+        if (rel < it->second) {
+          it->second = rel;
+        }
+      } else if (owners.size() < 2) {
+        owners.emplace(owner, rel);
+      }
+      pos += 1;
+    }
+
+    const std::string init_suffix = "/__init__" + ext;
+    const std::string bare_init = "__init__" + ext;
+    if (EndsWith(rel, init_suffix)) {
+      std::string prefix = rel.substr(0, rel.size() - init_suffix.size());
+      if (!prefix.empty()) {
+        sealed_by_ext[ext].push_back(SealedEntry{prefix, owner, rel});
+      }
+    } else if (rel != bare_init) {
+      std::string prefix = rel.substr(0, rel.size() - ext.size());
+      if (!prefix.empty()) {
+        sealed_by_ext[ext].push_back(SealedEntry{prefix, owner, rel});
+      }
+    }
+  };
+
   for (const auto& pair : manifest_pairs) {
     const std::string& manifest_path = pair.first;
     const std::string& owner = pair.second;
@@ -544,12 +600,7 @@ int RunValidate(int argc, char** argv) {
       if (rel.empty()) {
         continue;
       }
-      auto inserted = module_owner.emplace(rel, owner);
-      if (!inserted.second && inserted.first->second != owner) {
-        const std::string& prev = inserted.first->second;
-        collisions.insert(
-            std::make_tuple(std::min(prev, owner), std::max(prev, owner), rel));
-      }
+      RecordModule(rel, owner);
     }
   }
 
@@ -559,6 +610,36 @@ int RunValidate(int argc, char** argv) {
         "%s and %s both generate %s. Give their .thrift files distinct Python "
         "namespaces.\n",
         std::get<0>(c).c_str(), std::get<1>(c).c_str(), std::get<2>(c).c_str());
+    ok = false;
+  }
+
+  std::set<std::tuple<std::string, std::string, std::string, std::string, std::string>>
+      shadows;
+  for (const auto& ext_pair : sealed_by_ext) {
+    const auto dir_it = dir_children_by_ext.find(ext_pair.first);
+    if (dir_it == dir_children_by_ext.end()) {
+      continue;
+    }
+    for (const SealedEntry& entry : ext_pair.second) {
+      const auto children_it = dir_it->second.find(entry.pkg_prefix);
+      if (children_it == dir_it->second.end()) {
+        continue;
+      }
+      for (const auto& child : children_it->second) {
+        if (child.first != entry.owner) {
+          shadows.insert(std::make_tuple(entry.owner, entry.rel, child.first,
+                                         child.second, entry.pkg_prefix));
+        }
+      }
+    }
+  }
+  for (const auto& s : shadows) {
+    std::fprintf(
+        stderr,
+        "%s generates %s which shadows %s (%s) under %s/. Give their .thrift "
+        "files distinct Python namespaces or use init_file_policy = \"all\".\n",
+        std::get<0>(s).c_str(), std::get<1>(s).c_str(), std::get<2>(s).c_str(),
+        std::get<3>(s).c_str(), std::get<4>(s).c_str());
     ok = false;
   }
 
