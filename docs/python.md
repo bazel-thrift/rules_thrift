@@ -50,6 +50,9 @@ shadowing fail during build (FAILED TO BUILD) before the test executes. Use this
 consumer combines unrelated py_thrift_library targets directly (for example in a py_test or
 py_binary) and wants an explicit test target checking their combined Python namespaces.
 
+It runs the stager of the toolchain registered for @rules_thrift//python:toolchain_type, or the
+default stager when only py_thrift_aspect variants with their own toolchain types are registered.
+
 **ATTRIBUTES**
 
 
@@ -300,6 +303,9 @@ Activate on any downstream target (for example py_test or py_binary) with:
 The aspect collects nearest-boundary closure files across srcs and deps without referencing any
 Python ruleset provider, creates a ThriftPyValidate action only on targets that merge two or more
 dependency closures, and reports both exact module collisions and cross-owner package shadowing.
+
+It runs the stager of the toolchain registered for @rules_thrift//python:toolchain_type, or the
+default stager when only py_thrift_aspect variants with their own toolchain types are registered.
 
 **ASPECT ATTRIBUTES**
 

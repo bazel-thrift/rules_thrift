@@ -343,7 +343,10 @@ runfiles alongside `.py` modules.
   bazel build --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect --output_groups=+_validation //path/to:target
   ```
 
-  or declare an explicit `py_thrift_closure_test(name = "...", deps = [...])` target.
+  or declare an explicit `py_thrift_closure_test(name = "...", deps = [...])` target. Both run
+  the stager of the toolchain registered for `@rules_thrift//python:toolchain_type`, or the
+  default stager when only `py_thrift_aspect` variants with their own toolchain types are
+  registered.
 - **Analysis and validation notes for large monorepos:**
   - The internal dependency aspect used by `py_thrift_library` and `py_thrift_closure_aspect`
     traverses `srcs` and `deps` of Python targets (including third-party packages and filegroups)
@@ -370,7 +373,8 @@ runfiles alongside `.py` modules.
   Python ruleset into the other workspace, verify via `aquery` that the 3-node diamond runs
   exactly 3 `ThriftPyGen`, 0 separate `ThriftPyStage`, and 0 `ThriftPyCopyDirect` actions, and
   exercise both `py_thrift_closure_aspect` and `py_thrift_closure_test` on collisions and
-  cross-owner package shadowing. `rules_thrift` itself (including `//python/...` and
+  cross-owner package shadowing. `e2e/py_variant_only` registers only a variant's toolchain
+  types and runs both checks there. `rules_thrift` itself (including `//python/...` and
   `//tests/python/...`) passes on Bazel 8.0.0 (`--config=floor`).
 
 ## Sandboxing and remote execution

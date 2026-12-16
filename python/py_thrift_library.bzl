@@ -6,6 +6,7 @@ load(":providers.bzl", "PyThriftInfo")
 
 _THRIFT_TOOLCHAIN = Label("//thrift:toolchain_type")
 _PY_THRIFT_TOOLCHAIN = Label("//python:toolchain_type")
+_DEFAULT_STAGER = Label("//python/private:stage_py_thrift")
 _DEFAULT_ASPECT_NAME = "py"
 _ASPECT_NAME_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789_"
 
@@ -386,6 +387,12 @@ _py_thrift_dep_aspect = aspect(
     attr_aspects = ["srcs", "deps", "venv"],
 )
 
+def _closure_stager(ctx):
+    toolchain = ctx.toolchains[_PY_THRIFT_TOOLCHAIN]
+    if toolchain:
+        return toolchain.py_thrift.stager
+    return ctx.attr._stager[DefaultInfo].files_to_run
+
 def _validate_closure(
         ctx,
         stager,
@@ -450,12 +457,9 @@ def _py_thrift_closure_aspect_impl(target, ctx):
             providers.append(OutputGroupInfo(_validation = validations))
         return providers
 
-    toolchain = ctx.toolchains[_PY_THRIFT_TOOLCHAIN]
-    if not toolchain:
-        fail("py_thrift_closure_aspect requires a registered toolchain of type %s to validate %s" % (_PY_THRIFT_TOOLCHAIN, target.label))
     merged = _validate_closure(
         ctx,
-        toolchain.py_thrift.stager,
+        _closure_stager(ctx),
         format_label(target.label),
         [],
         [],
@@ -483,19 +487,26 @@ Activate on any downstream target (for example py_test or py_binary) with:
 
 The aspect collects nearest-boundary closure files across srcs and deps without referencing any
 Python ruleset provider, creates a ThriftPyValidate action only on targets that merge two or more
-dependency closures, and reports both exact module collisions and cross-owner package shadowing.""",
+dependency closures, and reports both exact module collisions and cross-owner package shadowing.
+
+It runs the stager of the toolchain registered for @rules_thrift//python:toolchain_type, or the
+default stager when only py_thrift_aspect variants with their own toolchain types are registered.""",
     attr_aspects = ["srcs", "deps", "venv"],
+    attrs = {
+        "_stager": attr.label(
+            default = _DEFAULT_STAGER,
+            executable = True,
+            cfg = "exec",
+        ),
+    },
     toolchains = [config_common.toolchain_type(str(_PY_THRIFT_TOOLCHAIN), mandatory = False)],
 )
 
 def _py_thrift_closure_test_impl(ctx):
-    toolchain = ctx.toolchains[_PY_THRIFT_TOOLCHAIN]
-    if not toolchain:
-        fail("no toolchain of type %s matches the execution platforms of %s" % (_PY_THRIFT_TOOLCHAIN, ctx.label))
     dep_closures = depset(transitive = [dep[_PyThriftDepInfo].closures for dep in ctx.attr.deps])
     validated = _validate_closure(
         ctx,
-        toolchain.py_thrift.stager,
+        _closure_stager(ctx),
         format_label(ctx.label),
         [],
         [],
@@ -525,8 +536,16 @@ py_thrift_closure_test = rule(
 Validation runs as a build action of the test target, so module collisions and cross-owner package
 shadowing fail during build (FAILED TO BUILD) before the test executes. Use this rule when a
 consumer combines unrelated py_thrift_library targets directly (for example in a py_test or
-py_binary) and wants an explicit test target checking their combined Python namespaces.""",
+py_binary) and wants an explicit test target checking their combined Python namespaces.
+
+It runs the stager of the toolchain registered for @rules_thrift//python:toolchain_type, or the
+default stager when only py_thrift_aspect variants with their own toolchain types are registered.""",
     attrs = {
+        "_stager": attr.label(
+            default = _DEFAULT_STAGER,
+            executable = True,
+            cfg = "exec",
+        ),
         "deps": attr.label_list(
             aspects = [_py_thrift_dep_aspect],
             mandatory = True,
