@@ -1,0 +1,1 @@
+# gazelle:thrift_cc_include_prefix ../escape

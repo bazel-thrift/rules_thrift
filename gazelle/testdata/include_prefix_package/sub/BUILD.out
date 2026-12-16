@@ -1,0 +1,14 @@
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_hint")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "sub_thrift",
+    srcs = ["sub.thrift"],
+    aspect_hints = [":cc_thrift_include_prefix"],
+    strip_include_prefix = ".",
+)
+
+cc_thrift_hint(
+    name = "cc_thrift_include_prefix",
+    include_prefix = "vendor/sub",
+)
