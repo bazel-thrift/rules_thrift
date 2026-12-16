@@ -4,6 +4,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_thrift_python//:defs.bzl", "py_thrift_library")
 load(
     ":bindings.bzl",
+    "all_init_py_thrift_library",
     "inline_synth_py_thrift_library",
     "layer1_py_thrift_library",
     "synth_py_thrift_library",
@@ -111,3 +112,40 @@ py_test(
 )
 
 pyi_provider_test_suite(name = "pyi_provider_tests")
+
+py_thrift_library(
+    name = "parent_empty_py",
+    deps = ["@py_common//schemas/parent"],
+)
+
+py_test(
+    name = "parent_shadows_child_empty_init_test",
+    srcs = ["@py_common//tests:test_parent_shadows_child_empty_init.py"],
+    legacy_create_init = False,
+    main = "@py_common//tests:test_parent_shadows_child_empty_init.py",
+    deps = [
+        ":alpha_py",
+        ":parent_empty_py",
+    ],
+)
+
+all_init_py_thrift_library(
+    name = "parent_all_py",
+    deps = ["@py_common//schemas/parent"],
+)
+
+all_init_py_thrift_library(
+    name = "alpha_all_py",
+    deps = ["@py_common//schemas/alpha"],
+)
+
+py_test(
+    name = "parent_child_all_init_test",
+    srcs = ["@py_common//tests:test_parent_child_all_init.py"],
+    legacy_create_init = False,
+    main = "@py_common//tests:test_parent_child_all_init.py",
+    deps = [
+        ":alpha_all_py",
+        ":parent_all_py",
+    ],
+)

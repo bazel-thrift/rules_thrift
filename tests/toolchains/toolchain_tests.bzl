@@ -26,7 +26,7 @@ def _test_fake_py_thrift_impl(env, target):
     env.expect.that_str(py_thrift.generator).equals("py")
     env.expect.that_collection(py_thrift.generator_options).contains_exactly(["enum", "type_hints"])
     env.expect.that_str(py_thrift.pyi_generator).equals("")
-    env.expect.that_bool(py_thrift.strip_empty_init_files).equals(True)
+    env.expect.that_str(py_thrift.init_file_policy).equals("empty")
 
 def _test_fake_py_thrift_dual(name):
     analysis_test(name = name, impl = _test_fake_py_thrift_dual_impl, target = ":fake_py_thrift_dual")

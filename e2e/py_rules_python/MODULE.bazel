@@ -23,6 +23,7 @@ python_toolchains.toolchain(python_version = "3.12")
 register_toolchains(
     "@py_common//:apache_thrift_toolchain",
     "@py_common//:apache_py_thrift_toolchain",
+    "@py_common//:apache_py_thrift_all_init_toolchain",
     "@py_common//:synth_thrift_toolchain",
     "@py_common//:synth_py_thrift_toolchain",
 )

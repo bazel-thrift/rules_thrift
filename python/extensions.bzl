@@ -1,5 +1,7 @@
 """Bzlmod module extension that binds py_thrift_library to the consumer's py_library rule."""
 
+load("//python/private:binding.bzl", "resolve_bindings")
+
 _PYTHON_DEFS_LABEL = Label("//python:defs.bzl")
 
 def _canonical_label(label):
@@ -55,27 +57,24 @@ _py_binding_repo = repository_rule(
 )
 
 def _python_extension_impl(mctx):
-    bindings = {}
-    for mod in mctx.modules:
-        seen_in_mod = {}
-        for tag in mod.tags.bind:
-            if not tag.name:
-                fail("Module %s passed an empty name to python.bind." % mod.name)
-            if tag.name in seen_in_mod:
-                fail("Module %s calls python.bind(name = %r) more than once." % (mod.name, tag.name))
-            seen_in_mod[tag.name] = True
-            if tag.name not in bindings:
-                if not tag.py_library_symbol:
-                    fail("Module %s passed an empty py_library_symbol to python.bind(name = %r)." % (mod.name, tag.name))
-                if tag.type_deps_attr and not tag.pyi_srcs_attr:
-                    fail("Module %s passed an empty pyi_srcs_attr while type_deps_attr = %r in python.bind(name = %r)." % (mod.name, tag.type_deps_attr, tag.name))
-                bindings[tag.name] = struct(
+    module_entries = [
+        (
+            mod.name,
+            [
+                struct(
+                    name = tag.name,
                     py_library_bzl = _canonical_label(tag.py_library),
                     py_library_symbol = tag.py_library_symbol,
                     runtime = [_canonical_label(r) for r in tag.runtime],
                     pyi_srcs_attr = tag.pyi_srcs_attr,
                     type_deps_attr = tag.type_deps_attr,
                 )
+                for tag in mod.tags.bind
+            ],
+        )
+        for mod in mctx.modules
+    ]
+    bindings = resolve_bindings(module_entries)
 
     for repo_name, cfg in bindings.items():
         _py_binding_repo(
@@ -94,7 +93,9 @@ python = module_extension(
     doc = """Binds py_thrift_library to the consumer's Python ruleset without adding a Python
 ruleset dependency to rules_thrift.
 
-The root module takes precedence if multiple modules bind the same repository name.""",
+Two modules binding the same repository name with identical configurations share it. Two modules
+binding the same repository name with different configurations fail evaluation; give each binding
+a distinct name to avoid shadowing across modules.""",
     tag_classes = {
         "bind": tag_class(
             doc = """Generates a repository exporting py_thrift_library bound to the given py_library.""",

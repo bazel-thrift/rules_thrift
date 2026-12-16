@@ -18,6 +18,12 @@ enum class StageMode {
   kInline,
 };
 
+enum class InitPolicy {
+  kNone,
+  kEmpty,
+  kAll,
+};
+
 struct Origin {
   std::string owner;
   std::string source_path;
@@ -45,6 +51,21 @@ bool ShouldInclude(StageMode mode, const std::string& rel_path) {
       return EndsWith(rel_path, ".pyi");
     case StageMode::kInline:
       return EndsWith(rel_path, ".py") || EndsWith(rel_path, ".pyi");
+  }
+  return false;
+}
+
+bool ShouldStripInit(InitPolicy policy, const std::string& name, off_t size) {
+  if (name != "__init__.py") {
+    return false;
+  }
+  switch (policy) {
+    case InitPolicy::kNone:
+      return false;
+    case InitPolicy::kEmpty:
+      return size == 0;
+    case InitPolicy::kAll:
+      return true;
   }
   return false;
 }
@@ -137,9 +158,9 @@ bool CopyFile(const std::string& src, const std::string& dst) {
 
 class Stager {
  public:
-  Stager(StageMode mode, bool strip_empty_init, std::string output_dir)
+  Stager(StageMode mode, InitPolicy init_policy, std::string output_dir)
       : mode_(mode),
-        strip_empty_init_(strip_empty_init),
+        init_policy_(init_policy),
         output_dir_(std::move(output_dir)) {}
 
   bool AddTree(const std::string& tree_dir, const std::string& owner) {
@@ -202,7 +223,7 @@ class Stager {
       if (!ShouldInclude(mode_, rel)) {
         continue;
       }
-      if (strip_empty_init_ && name == "__init__.py" && st.st_size == 0) {
+      if (ShouldStripInit(init_policy_, name, st.st_size)) {
         continue;
       }
       auto inserted = seen_.emplace(rel, Origin{owner, full});
@@ -234,7 +255,7 @@ class Stager {
   }
 
   StageMode mode_;
-  bool strip_empty_init_;
+  InitPolicy init_policy_;
   std::string output_dir_;
   bool ok_ = true;
   std::unordered_map<std::string, Origin> seen_;
@@ -256,13 +277,30 @@ bool ParseMode(const char* raw, StageMode* mode) {
   return false;
 }
 
+bool ParseInitPolicy(const char* raw, InitPolicy* policy) {
+  if (std::strcmp(raw, "none") == 0) {
+    *policy = InitPolicy::kNone;
+    return true;
+  }
+  if (std::strcmp(raw, "empty") == 0) {
+    *policy = InitPolicy::kEmpty;
+    return true;
+  }
+  if (std::strcmp(raw, "all") == 0) {
+    *policy = InitPolicy::kAll;
+    return true;
+  }
+  return false;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   if (argc != 5) {
-    std::fprintf(stderr,
-                 "usage: %s <py|pyi|inline> <0|1> <output_dir> <param_file>\n",
-                 argv[0]);
+    std::fprintf(
+        stderr,
+        "usage: %s <py|pyi|inline> <none|empty|all> <output_dir> <param_file>\n",
+        argv[0]);
     return 2;
   }
   StageMode mode = StageMode::kPy;
@@ -271,11 +309,10 @@ int main(int argc, char** argv) {
                  argv[1]);
     return 2;
   }
-  bool strip_empty_init = false;
-  if (std::strcmp(argv[2], "1") == 0) {
-    strip_empty_init = true;
-  } else if (std::strcmp(argv[2], "0") != 0) {
-    std::fprintf(stderr, "invalid strip_empty_init flag %s (expected 0 or 1)\n",
+  InitPolicy init_policy = InitPolicy::kEmpty;
+  if (!ParseInitPolicy(argv[2], &init_policy)) {
+    std::fprintf(stderr,
+                 "invalid init_file_policy %s (expected none, empty, or all)\n",
                  argv[2]);
     return 2;
   }
@@ -290,7 +327,7 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  Stager stager(mode, strip_empty_init, output_dir);
+  Stager stager(mode, init_policy, output_dir);
   std::string tree_dir;
   while (std::getline(params, tree_dir)) {
     if (tree_dir.empty()) {

@@ -103,9 +103,32 @@ def _test_aspect_single_pass_impl(env, target):
     env.expect.that_collection([f.short_path for f in info.generated_sources.to_list()]).contains_exactly([
         "tests/python/_py_thrift_py/test_aspect_single_pass_subject/tests/python/default/py",
     ])
-    env.expect.that_collection([f.short_path for f in info.generated_stubs.to_list()]).contains_exactly([
-        "tests/python/_py_thrift_py/test_aspect_single_pass_subject/tests/python/default/py",
-    ])
+    env.expect.that_collection([f.short_path for f in info.generated_stubs.to_list()]).contains_exactly([])
+
+def _test_single_pass_pyi_stage_scans_sources(name):
+    util.helper_target(thrift_library, name = name + "_thrift", srcs = ["default.thrift"])
+    _py_lib_pyi_srcs_pyi_deps(
+        name = name + "_lib",
+        deps = [name + "_thrift"],
+        tags = ["manual"],
+    )
+    analysis_test(
+        name = name,
+        impl = _test_single_pass_pyi_stage_scans_sources_impl,
+        target = "_" + name + "_lib_pyi",
+        config_settings = {"//command_line_option:extra_toolchains": _FAKE_TOOLCHAINS},
+    )
+
+def _test_single_pass_pyi_stage_scans_sources_impl(env, target):
+    info = target[PyThriftInfo]
+    env.expect.that_collection(info.generated_stubs.to_list()).has_size(0)
+    action = env.expect.that_target(target).action_named("ThriftPyiStage")
+    env.expect.that_str(action.actual.argv[1]).equals("pyi")
+    env.expect.that_str(action.actual.argv[2]).equals("empty")
+    inputs = [f.short_path for f in action.actual.inputs.to_list()]
+    env.expect.that_collection(inputs).contains(
+        "tests/python/_py_thrift_py/test_single_pass_pyi_stage_scans_sources_thrift/tests/python/default/py",
+    )
 
 def _test_aspect_dual_generator(name):
     util.helper_target(
@@ -494,6 +517,7 @@ def py_thrift_test_suite(name):
         name = name,
         tests = [
             _test_aspect_single_pass,
+            _test_single_pass_pyi_stage_scans_sources,
             _test_aspect_dual_generator,
             _test_strip_include_prefix_and_root_package,
             _test_same_basename_subdirs,

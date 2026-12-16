@@ -11,7 +11,7 @@ def _py_thrift_toolchain_impl(ctx):
             generator_options = ctx.attr.generator_options,
             pyi_generator = ctx.attr.pyi_generator,
             pyi_generator_options = ctx.attr.pyi_generator_options,
-            strip_empty_init_files = ctx.attr.strip_empty_init_files,
+            init_file_policy = ctx.attr.init_file_policy,
             stager = ctx.attr.stager[DefaultInfo].files_to_run,
             include_path_validator = ctx.attr.include_path_validator[DefaultInfo].files_to_run,
         ),
@@ -36,25 +36,35 @@ Python provider.""",
         "pyi_generator": attr.string(
             default = "",
             doc = """Optional second --gen name that generates .pyi type stubs, for example mstch_pyi.
-When empty, no second compiler invocation runs, and any .pyi files emitted by generator itself are
-still separated into the stub tree.""",
+When empty, no second compiler invocation runs and PyThriftInfo.generated_stubs is empty, while
+the stub stager still scans generated_sources for any .pyi files emitted alongside .py.""",
         ),
         "pyi_generator_options": attr.string_list(
             doc = "Generator options for pyi_generator, before each library's own generator_options.",
         ),
-        "strip_empty_init_files": attr.bool(
-            default = True,
-            doc = """Drop 0-byte __init__.py files when staging so parent namespace packages become
-PEP 420 implicit namespace packages and sibling Python thrift targets do not shadow each other.""",
+        "init_file_policy": attr.string(
+            default = "empty",
+            values = [
+                "none",
+                "empty",
+                "all",
+            ],
+            doc = """How generated __init__.py files are handled during staging:
+- "empty" (default): drop 0-byte __init__.py stubs so sibling subpackages under an empty parent
+  namespace act as PEP 420 namespace packages while preserving non-empty leaf __init__.py files.
+- "all": drop every generated __init__.py file so parent namespaces that define their own types
+  and child subpackages in separate py_thrift_library targets compose across sys.path without
+  shadowing each other (omitting generated __all__ lists).
+- "none": keep every generated __init__.py file verbatim.""",
         ),
         "stager": attr.label(
             default = "//python/private:stage_py_thrift",
             executable = True,
             cfg = "exec",
-            doc = """Stages generated trees into separate .py and .pyi trees, strips empty __init__.py
-files when configured, and fails on module path collisions within a closure. The default builds
-from source with the execution platform's C++ toolchain (POSIX: Linux and macOS); override with a
-prebuilt tool where needed.""",
+            doc = """Stages generated trees into separate .py and .pyi trees, applies init_file_policy,
+and fails on module path collisions within a closure. The default builds from source with the
+execution platform's C++ toolchain (POSIX: Linux and macOS); override with a prebuilt tool where
+needed.""",
         ),
         "include_path_validator": attr.label(
             default = "//cc/private:validate_include_paths",

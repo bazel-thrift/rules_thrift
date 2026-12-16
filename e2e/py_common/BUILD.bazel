@@ -64,6 +64,28 @@ toolchain(
     visibility = ["//visibility:public"],
 )
 
+toolchain_type(
+    name = "all_init_py_thrift_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+py_thrift_toolchain(
+    name = "apache_py_thrift_all_init",
+    generator = "py",
+    generator_options = [
+        "enum",
+        "type_hints",
+    ],
+    init_file_policy = "all",
+)
+
+toolchain(
+    name = "apache_py_thrift_all_init_toolchain",
+    toolchain = ":apache_py_thrift_all_init",
+    toolchain_type = ":all_init_py_thrift_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
 alias(
     name = "py_runtime_srcs",
     actual = "@apache_thrift//:py_runtime_srcs",

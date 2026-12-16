@@ -14,7 +14,9 @@ python.bind(<a href="#python.bind-name">name</a>, <a href="#python.bind-py_libra
 Binds py_thrift_library to the consumer's Python ruleset without adding a Python
 ruleset dependency to rules_thrift.
 
-The root module takes precedence if multiple modules bind the same repository name.
+Two modules binding the same repository name with identical configurations share it. Two modules
+binding the same repository name with different configurations fail evaluation; give each binding
+a distinct name to avoid shadowing across modules.
 
 
 **TAG CLASSES**

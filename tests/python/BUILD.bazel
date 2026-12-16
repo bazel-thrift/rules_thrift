@@ -1,5 +1,6 @@
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//python:defs.bzl", "py_thrift_toolchain")
+load(":binding_tests.bzl", "binding_test_suite")
 load(":py_thrift_tests.bzl", "py_thrift_test_suite")
 
 filegroup(
@@ -24,6 +25,8 @@ toolchain(
 )
 
 py_thrift_test_suite(name = "py_thrift_tests")
+
+binding_test_suite(name = "binding_tests")
 
 sh_test(
     name = "stage_py_thrift_test",

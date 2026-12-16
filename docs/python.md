@@ -32,8 +32,8 @@ Stages generated Python sources or .pyi stubs from thrift_library deps into a si
 <pre>
 load("@rules_thrift//python:defs.bzl", "py_thrift_toolchain")
 
-py_thrift_toolchain(<a href="#py_thrift_toolchain-name">name</a>, <a href="#py_thrift_toolchain-generator">generator</a>, <a href="#py_thrift_toolchain-generator_options">generator_options</a>, <a href="#py_thrift_toolchain-include_path_validator">include_path_validator</a>, <a href="#py_thrift_toolchain-pyi_generator">pyi_generator</a>,
-                    <a href="#py_thrift_toolchain-pyi_generator_options">pyi_generator_options</a>, <a href="#py_thrift_toolchain-stager">stager</a>, <a href="#py_thrift_toolchain-strip_empty_init_files">strip_empty_init_files</a>)
+py_thrift_toolchain(<a href="#py_thrift_toolchain-name">name</a>, <a href="#py_thrift_toolchain-generator">generator</a>, <a href="#py_thrift_toolchain-generator_options">generator_options</a>, <a href="#py_thrift_toolchain-include_path_validator">include_path_validator</a>, <a href="#py_thrift_toolchain-init_file_policy">init_file_policy</a>,
+                    <a href="#py_thrift_toolchain-pyi_generator">pyi_generator</a>, <a href="#py_thrift_toolchain-pyi_generator_options">pyi_generator_options</a>, <a href="#py_thrift_toolchain-stager">stager</a>)
 </pre>
 
 Declares Python code generation from thrift.
@@ -52,10 +52,10 @@ Python provider.
 | <a id="py_thrift_toolchain-generator"></a>generator |  The compiler's --gen name for Python sources, for example py.   | String | optional |  `"py"`  |
 | <a id="py_thrift_toolchain-generator_options"></a>generator_options |  Generator options for every library, for example enum and type_hints.   | List of strings | optional |  `[]`  |
 | <a id="py_thrift_toolchain-include_path_validator"></a>include_path_validator |  Checks that no include path names two .thrift files under different include roots.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rules_thrift//cc/private:validate_include_paths"`  |
-| <a id="py_thrift_toolchain-pyi_generator"></a>pyi_generator |  Optional second --gen name that generates .pyi type stubs, for example mstch_pyi. When empty, no second compiler invocation runs, and any .pyi files emitted by generator itself are still separated into the stub tree.   | String | optional |  `""`  |
+| <a id="py_thrift_toolchain-init_file_policy"></a>init_file_policy |  How generated __init__.py files are handled during staging: - "empty" (default): drop 0-byte __init__.py stubs so sibling subpackages under an empty parent   namespace act as PEP 420 namespace packages while preserving non-empty leaf __init__.py files. - "all": drop every generated __init__.py file so parent namespaces that define their own types   and child subpackages in separate py_thrift_library targets compose across sys.path without   shadowing each other (omitting generated __all__ lists). - "none": keep every generated __init__.py file verbatim.   | String | optional |  `"empty"`  |
+| <a id="py_thrift_toolchain-pyi_generator"></a>pyi_generator |  Optional second --gen name that generates .pyi type stubs, for example mstch_pyi. When empty, no second compiler invocation runs and PyThriftInfo.generated_stubs is empty, while the stub stager still scans generated_sources for any .pyi files emitted alongside .py.   | String | optional |  `""`  |
 | <a id="py_thrift_toolchain-pyi_generator_options"></a>pyi_generator_options |  Generator options for pyi_generator, before each library's own generator_options.   | List of strings | optional |  `[]`  |
-| <a id="py_thrift_toolchain-stager"></a>stager |  Stages generated trees into separate .py and .pyi trees, strips empty __init__.py files when configured, and fails on module path collisions within a closure. The default builds from source with the execution platform's C++ toolchain (POSIX: Linux and macOS); override with a prebuilt tool where needed.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rules_thrift//python/private:stage_py_thrift"`  |
-| <a id="py_thrift_toolchain-strip_empty_init_files"></a>strip_empty_init_files |  Drop 0-byte __init__.py files when staging so parent namespace packages become PEP 420 implicit namespace packages and sibling Python thrift targets do not shadow each other.   | Boolean | optional |  `True`  |
+| <a id="py_thrift_toolchain-stager"></a>stager |  Stages generated trees into separate .py and .pyi trees, applies init_file_policy, and fails on module path collisions within a closure. The default builds from source with the execution platform's C++ toolchain (POSIX: Linux and macOS); override with a prebuilt tool where needed.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rules_thrift//python/private:stage_py_thrift"`  |
 
 
 <a id="PyThriftInfo"></a>
@@ -76,8 +76,8 @@ Every field is required. The constructor checks the type of each field without f
 
 | Name  | Description |
 | :------------- | :------------- |
-| <a id="PyThriftInfo-generated_sources"></a>generated_sources | depset[File]: generated directories carrying Python source files for this thrift_library and all its deps. |
-| <a id="PyThriftInfo-generated_stubs"></a>generated_stubs | depset[File]: generated directories carrying Python type stub (.pyi) files for this thrift_library and all its deps. |
+| <a id="PyThriftInfo-generated_sources"></a>generated_sources | depset[File]: generated directories produced by the Python generator for this thrift_library and all its deps. |
+| <a id="PyThriftInfo-generated_stubs"></a>generated_stubs | depset[File]: generated directories produced by pyi_generator for this thrift_library and all its deps; empty when the toolchain does not configure pyi_generator. |
 
 
 <a id="PyThriftToolchainInfo"></a>
@@ -88,7 +88,7 @@ Every field is required. The constructor checks the type of each field without f
 load("@rules_thrift//python:defs.bzl", "PyThriftToolchainInfo")
 
 PyThriftToolchainInfo(*, <a href="#PyThriftToolchainInfo-generator">generator</a>, <a href="#PyThriftToolchainInfo-generator_options">generator_options</a>, <a href="#PyThriftToolchainInfo-pyi_generator">pyi_generator</a>, <a href="#PyThriftToolchainInfo-pyi_generator_options">pyi_generator_options</a>,
-                      <a href="#PyThriftToolchainInfo-strip_empty_init_files">strip_empty_init_files</a>, <a href="#PyThriftToolchainInfo-stager">stager</a>, <a href="#PyThriftToolchainInfo-include_path_validator">include_path_validator</a>)
+                      <a href="#PyThriftToolchainInfo-init_file_policy">init_file_policy</a>, <a href="#PyThriftToolchainInfo-stager">stager</a>, <a href="#PyThriftToolchainInfo-include_path_validator">include_path_validator</a>)
 </pre>
 
 How to generate and stage Python code and type stubs from thrift.
@@ -99,9 +99,9 @@ How to generate and stage Python code and type stubs from thrift.
 | :------------- | :------------- |
 | <a id="PyThriftToolchainInfo-generator"></a>generator | str: the compiler's --gen name for Python sources, for example py. |
 | <a id="PyThriftToolchainInfo-generator_options"></a>generator_options | list[str]: generator options for every library, before its own generator_options. |
-| <a id="PyThriftToolchainInfo-pyi_generator"></a>pyi_generator | str: optional second --gen name for .pyi type stubs, for example mstch_pyi. When empty, any .pyi files emitted by generator itself are still collected. |
+| <a id="PyThriftToolchainInfo-pyi_generator"></a>pyi_generator | str: optional second --gen name for .pyi type stubs, for example mstch_pyi. When empty, generated_stubs is empty and the stub stager still scans generated_sources for any .pyi files emitted alongside .py. |
 | <a id="PyThriftToolchainInfo-pyi_generator_options"></a>pyi_generator_options | list[str]: options for pyi_generator, before the library's own generator_options for that generator. |
-| <a id="PyThriftToolchainInfo-strip_empty_init_files"></a>strip_empty_init_files | bool: whether to drop 0-byte __init__.py files when staging so shared parent namespaces act as PEP 420 namespace packages. |
+| <a id="PyThriftToolchainInfo-init_file_policy"></a>init_file_policy | str: how generated __init__.py files are handled when staging (none, empty, or all). |
 | <a id="PyThriftToolchainInfo-stager"></a>stager | FilesToRunProvider: the exec tool that filters, checks collisions, and stages generated trees. |
 | <a id="PyThriftToolchainInfo-include_path_validator"></a>include_path_validator | FilesToRunProvider: the exec tool that checks that no include path names two .thrift files. |
 

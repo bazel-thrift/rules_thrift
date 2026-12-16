@@ -170,7 +170,7 @@ def _py_thrift_aspect_impl(target, ctx):
             transitive = [dep[_PyThriftMetaInfo].stub_trees for dep in thrift_deps],
         )
     else:
-        generated_stubs = generated_sources
+        generated_stubs = depset()
         stub_meta = source_meta
 
     sources = depset(
@@ -269,7 +269,7 @@ def _stage_impl(ctx):
         progress = "Staging Python sources for %{label}"
     elif mode == "pyi":
         tree_meta = depset(transitive = [dep[_PyThriftMetaInfo].stub_trees for dep in ctx.attr.deps])
-        inputs = generated_stubs
+        inputs = generated_stubs if py_thrift.pyi_generator else generated_sources
         mnemonic = "ThriftPyiStage"
         progress = "Staging Python stubs for %{label}"
     else:
@@ -280,7 +280,7 @@ def _stage_impl(ctx):
 
     fixed_args = ctx.actions.args()
     fixed_args.add(mode)
-    fixed_args.add("1" if py_thrift.strip_empty_init_files else "0")
+    fixed_args.add(py_thrift.init_file_policy)
     fixed_args.add(out_tree.path)
 
     param_args = ctx.actions.args()

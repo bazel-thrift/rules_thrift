@@ -32,5 +32,8 @@ bzl_library(
     name = "extensions",
     srcs = ["extensions.bzl"],
     visibility = ["//visibility:public"],
-    deps = [":defs"],
+    deps = [
+        ":defs",
+        "//python/private:binding",
+    ],
 )
