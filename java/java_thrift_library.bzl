@@ -86,11 +86,12 @@ def _srcjar(ctx, trees):
     args = ctx.actions.args()
     args.add("c")
     args.add(srcjar)
+    args.add("META-INF/rules_thrift/srcjar=%s" % ctx.file._srcjar_placeholder.path)
     args.add_all(trees, map_each = _srcjar_entry)
     ctx.actions.run(
         executable = ctx.executable._zipper,
         arguments = [args],
-        inputs = trees,
+        inputs = trees + [ctx.file._srcjar_placeholder],
         outputs = [srcjar],
         mnemonic = "ThriftJavaSrcJar",
         progress_message = "Packing generated Java of %{label}",
@@ -207,6 +208,10 @@ def _java_thrift_aspect(name, thrift_toolchain_type, java_thrift_toolchain_type)
                 cfg = "exec",
             ),
             "_java_thrift_toolchain_type": attr.label(default = java_thrift_toolchain_type),
+            "_srcjar_placeholder": attr.label(
+                default = Label("//java/private:srcjar_placeholder"),
+                allow_single_file = True,
+            ),
             "_thrift_toolchain_type": attr.label(default = thrift_toolchain_type),
             "_zipper": attr.label(
                 default = Label("@bazel_tools//tools/zip:zipper"),

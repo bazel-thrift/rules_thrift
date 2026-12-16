@@ -1,5 +1,7 @@
 load("@rules_java//java:java_binary.bzl", "java_binary")
 
+exports_files(["srcjar_placeholder"])
+
 java_binary(
     name = "validate_class_paths",
     srcs = ["ValidateClassPaths.java"],

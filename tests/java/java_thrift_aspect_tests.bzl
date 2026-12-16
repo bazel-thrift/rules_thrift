@@ -97,6 +97,7 @@ def _test_srcjar_and_compile_impl(env, target):
     env.expect.that_collection([f.short_path for f in srcjar.actual.outputs.to_list()]).contains_exactly([
         "tests/java/_java_thrift_java/test_srcjar_and_compile_subject.srcjar",
     ])
+    srcjar.argv().contains_predicate(matching.str_matches("META-INF/rules_thrift/srcjar=*java/private/srcjar_placeholder"))
     javac = subject.action_named("Javac")
     javac.argv().contains("-Xlint:none")
     javac.inputs().contains_predicate(matching.file_basename_equals("test_srcjar_and_compile_subject.srcjar"))

@@ -166,7 +166,9 @@ has through `bazel_tools`, so `rules_thrift` asks for no newer version than Baze
 
 - An aspect generates each `.thrift` file into its own directory, packs the files of a
   `thrift_library` into one source jar and compiles it with `java_common.compile`, once per
-  `thrift_library` however many targets reach it. Its jar exports the jars of its thrift deps.
+  `thrift_library` however many targets reach it. Its jar exports the jars of its thrift deps. A
+  library whose files generate no class, such as one with only typedefs, gets an empty jar; its
+  source jar holds only `META-INF/rules_thrift/srcjar`, an empty entry that zipper needs.
 - The runtime of the toolchain is a dep of every generated jar, not an export: code that uses its
   classes, such as `TSerializer`, depends on it itself.
 - `java_thrift_aspect(name, ...)` and `java_thrift_library_rule(aspect, java_thrift_toolchain_type)`
