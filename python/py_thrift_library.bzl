@@ -62,6 +62,19 @@ def _pair_args(pair):
 def _gen_spec(generator, options):
     return "%s:%s" % (generator, ",".join(options)) if options else generator
 
+def format_label(label):
+    """Formats a Label without a leading @// or @@// for main-repo targets.
+
+    Args:
+        label: a Bazel Label.
+
+    Returns:
+        A canonical label string without a redundant main-repo prefix.
+    """
+    if not label.repo_name:
+        return "//%s:%s" % (label.package, label.name)
+    return "@%s//%s:%s" % (label.repo_name, label.package, label.name)
+
 def aspect_name_error(name):
     """Returns why name cannot name a py_thrift_aspect, or empty string when it can.
 
@@ -182,7 +195,7 @@ def _py_thrift_aspect_impl(target, ctx):
     thrift = ctx.toolchains[ctx.attr._thrift_toolchain_type.label].thrift
     py_thrift = ctx.toolchains[ctx.attr._py_thrift_toolchain_type.label].py_thrift
 
-    owner = str(target.label)
+    owner = format_label(target.label)
     out_prefix = "%s/%s" % (_output_dir(ctx), ctx.label.name)
     py_options = py_thrift.generator_options + info.generator_options.get(py_thrift.generator, [])
     py_gen_spec = _gen_spec(py_thrift.generator, py_options)
@@ -270,7 +283,7 @@ def _py_thrift_aspect_impl(target, ctx):
     return [
         _PyThriftMetaInfo(
             aspect_name = ctx.attr._aspect_name,
-            direct_deps = [str(dep.label) for dep in thrift_deps],
+            direct_deps = [format_label(dep.label) for dep in thrift_deps],
             direct_inline_manifest = direct_inline_manifest,
             direct_inline_tree = direct_inline_tree,
             direct_label = target.label,
@@ -443,7 +456,7 @@ def _py_thrift_closure_aspect_impl(target, ctx):
     merged = _validate_closure(
         ctx,
         toolchain.py_thrift.stager,
-        str(target.label),
+        format_label(target.label),
         [],
         [],
         None,
@@ -483,7 +496,7 @@ def _py_thrift_closure_test_impl(ctx):
     validated = _validate_closure(
         ctx,
         toolchain.py_thrift.stager,
-        str(ctx.label),
+        format_label(ctx.label),
         [],
         [],
         None,
@@ -598,10 +611,10 @@ def _sources_impl(ctx):
             thrift_target[PyThriftInfo],
         ]
 
-    owner = str(meta.direct_label)
+    owner = format_label(meta.direct_label)
     direct_manifest = meta.direct_inline_manifest if mode == "inline" else meta.direct_py_manifest
     dep_closures = depset(transitive = [dep[_PyThriftDepInfo].closures for dep in ctx.attr.py_deps])
-    subject = str(ctx.label.same_package_label(ctx.attr.library_name))
+    subject = format_label(ctx.label.same_package_label(ctx.attr.library_name))
     closure_file = _validate_closure(
         ctx,
         py_thrift.stager,

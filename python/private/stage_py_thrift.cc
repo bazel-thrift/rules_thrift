@@ -329,6 +329,8 @@ class Stager {
   }
 
   bool ok() const { return ok_; }
+  size_t staged_py_count() const { return staged_py_count_; }
+  size_t staged_pyi_count() const { return staged_pyi_count_; }
 
  private:
   bool Walk(const std::string& root, const std::string& rel_dir,
@@ -399,8 +401,15 @@ class Stager {
       const std::string dst = output_dir_ + "/" + rel;
       if (!CopyFile(full, dst)) {
         ok_ = false;
-      } else if (name != "py.typed") {
-        manifest_entries_.insert(rel);
+      } else {
+        if (EndsWith(rel, ".py")) {
+          staged_py_count_ += 1;
+        } else if (EndsWith(rel, ".pyi")) {
+          staged_pyi_count_ += 1;
+        }
+        if (name != "py.typed") {
+          manifest_entries_.insert(rel);
+        }
       }
     }
     return ok_;
@@ -410,6 +419,8 @@ class Stager {
   InitPolicy init_policy_;
   std::string output_dir_;
   bool ok_ = true;
+  size_t staged_py_count_ = 0;
+  size_t staged_pyi_count_ = 0;
   std::unordered_map<std::string, Origin> seen_;
   std::set<std::string> manifest_entries_;
 };
@@ -446,11 +457,17 @@ bool ParseInitPolicy(const char* raw, InitPolicy* policy) {
   return false;
 }
 
+std::string GeneratorName(const std::string& gen_spec) {
+  std::string::size_type colon = gen_spec.find(':');
+  return colon == std::string::npos ? gen_spec : gen_spec.substr(0, colon);
+}
+
 bool StageTreesToOutput(StageMode mode, InitPolicy init_policy,
                         const std::string& out_dir,
                         const std::string& manifest_path,
                         const std::vector<std::string>& trees,
-                        const std::string& owner) {
+                        const std::string& owner, size_t* py_count,
+                        size_t* pyi_count) {
   if (!MkdirP(out_dir)) {
     return false;
   }
@@ -460,6 +477,12 @@ bool StageTreesToOutput(StageMode mode, InitPolicy init_policy,
   }
   if (!stager.ok()) {
     return false;
+  }
+  if (py_count) {
+    *py_count = stager.staged_py_count();
+  }
+  if (pyi_count) {
+    *pyi_count = stager.staged_pyi_count();
   }
   return stager.WriteManifest(manifest_path);
 }
@@ -699,25 +722,62 @@ int RunCompileStage(int argc, char** argv) {
   }
 
   if (ok && !py_out_dir.empty()) {
+    size_t py_count = 0;
     if (!StageTreesToOutput(StageMode::kPy, init_policy, py_out_dir,
-                            py_manifest, py_trees, owner)) {
+                            py_manifest, py_trees, owner, &py_count, nullptr)) {
+      ok = false;
+    } else if (!sources.empty() && !py_gen.empty() && py_count == 0) {
+      std::fprintf(
+          stderr,
+          "ThriftPyGen produced no .py files for %s; does the compiler support "
+          "generator '%s'?\n",
+          owner.c_str(), GeneratorName(py_gen).c_str());
       ok = false;
     }
   }
   if (ok && !pyi_out_dir.empty()) {
     const std::vector<std::string>& stub_inputs =
         !pyi_gen.empty() ? pyi_trees : py_trees;
+    size_t pyi_count = 0;
     if (!StageTreesToOutput(StageMode::kPyi, init_policy, pyi_out_dir,
-                            pyi_manifest, stub_inputs, owner)) {
+                            pyi_manifest, stub_inputs, owner, nullptr,
+                            &pyi_count)) {
+      ok = false;
+    } else if (!sources.empty() && !pyi_gen.empty() && pyi_count == 0) {
+      std::fprintf(
+          stderr,
+          "ThriftPyiGen produced no .pyi files for %s; does the compiler "
+          "support generator '%s'?\n",
+          owner.c_str(), GeneratorName(pyi_gen).c_str());
       ok = false;
     }
   }
   if (ok && !inline_out_dir.empty()) {
     std::vector<std::string> combined = py_trees;
     combined.insert(combined.end(), pyi_trees.begin(), pyi_trees.end());
+    size_t py_count = 0;
+    size_t pyi_count = 0;
     if (!StageTreesToOutput(StageMode::kInline, init_policy, inline_out_dir,
-                            inline_manifest, combined, owner)) {
+                            inline_manifest, combined, owner, &py_count,
+                            &pyi_count)) {
       ok = false;
+    } else {
+      if (!sources.empty() && !py_gen.empty() && py_count == 0) {
+        std::fprintf(
+            stderr,
+            "ThriftPyInlineGen produced no .py files for %s; does the compiler "
+            "support generator '%s'?\n",
+            owner.c_str(), GeneratorName(py_gen).c_str());
+        ok = false;
+      }
+      if (!sources.empty() && !pyi_gen.empty() && pyi_count == 0) {
+        std::fprintf(
+            stderr,
+            "ThriftPyInlineGen produced no .pyi files for %s; does the "
+            "compiler support generator '%s'?\n",
+            owner.c_str(), GeneratorName(pyi_gen).c_str());
+        ok = false;
+      }
     }
   }
 

@@ -58,7 +58,7 @@ if bazel build //:missing_dep_py 2>"$TMPERR"; then
   echo "ERROR: expected missing_dep_py to fail" >&2
   exit 1
 fi
-grep -q "requires a py_thrift_library covering .*//schemas:common" "$TMPERR"
+grep -q "^//:missing_dep_py requires a py_thrift_library covering //schemas:common in deps\.$" "$TMPERR"
 
 if bazel build --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect --output_groups=+_validation //:cross_tree_collision_test 2>"$TMPERR"; then
   echo "ERROR: expected py_thrift_closure_aspect to catch cross_tree_collision_test" >&2

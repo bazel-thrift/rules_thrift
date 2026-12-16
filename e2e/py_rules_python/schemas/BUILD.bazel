@@ -44,6 +44,12 @@ local_thrift_src(
     out = "stubs/greeting.thrift",
 )
 
+local_thrift_src(
+    name = "defs_only_src",
+    src = "@py_common//schemas/defs_only:defs_only.thrift",
+    out = "defs_only/defs_only.thrift",
+)
+
 thrift_library(
     name = "common",
     srcs = [":common_src"],
@@ -94,5 +100,11 @@ thrift_library(
 thrift_library(
     name = "greeting",
     srcs = [":greeting_src"],
+    visibility = ["//visibility:public"],
+)
+
+thrift_library(
+    name = "defs_only",
+    srcs = [":defs_only_src"],
     visibility = ["//visibility:public"],
 )

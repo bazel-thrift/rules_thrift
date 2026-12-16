@@ -233,3 +233,16 @@ py_thrift_closure_test(
     tags = ["manual"],
     deps = [":helper_with_gen_src"],
 )
+
+py_thrift_library(
+    name = "defs_only_py",
+    thrift = "//schemas:defs_only",
+)
+
+py_test(
+    name = "defs_only_test",
+    srcs = ["@py_common//tests:test_defs_only.py"],
+    legacy_create_init = False,
+    main = "@py_common//tests:test_defs_only.py",
+    deps = [":defs_only_py"],
+)
