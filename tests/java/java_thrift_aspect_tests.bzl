@@ -102,6 +102,25 @@ def _test_srcjar_and_compile_impl(env, target):
     javac.inputs().contains_predicate(matching.file_basename_equals("test_srcjar_and_compile_subject.srcjar"))
     javac.inputs().contains_predicate(matching.file_basename_equals("libfake_java_runtime-hjar.jar"))
 
+def _test_same_basename(name):
+    util.helper_target(thrift_library, name = name + "_subject", srcs = ["same/a/x.thrift", "same/b/x.thrift"])
+    _aspect_test(name, _test_same_basename_impl, name + "_subject")
+
+def _test_same_basename_impl(env, target):
+    outs = [
+        out
+        for action in target.actions
+        if action.mnemonic == "ThriftJavaGen"
+        for out in _flag_values(struct(actual = action), "-out")
+    ]
+    env.expect.that_collection(outs).has_size(2)
+    env.expect.that_collection(outs).contains_predicate(matching.str_endswith(
+        "/bin/tests/java/_java_thrift_java/test_same_basename_subject/same/a/x/gen",
+    ))
+    env.expect.that_collection(outs).contains_predicate(matching.str_endswith(
+        "/bin/tests/java/_java_thrift_java/test_same_basename_subject/same/b/x/gen",
+    ))
+
 def _test_providers(name):
     util.helper_target(thrift_library, name = name + "_dep", srcs = ["many/m1.thrift"], strip_include_prefix = "many")
     util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"], deps = [name + "_dep"])
@@ -307,6 +326,7 @@ def java_thrift_aspect_test_suite(name):
             _test_library_generator_options,
             _test_root_package,
             _test_srcjar_and_compile,
+            _test_same_basename,
             _test_providers,
             _test_diamond,
             _test_output_group,
