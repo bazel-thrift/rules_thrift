@@ -1,0 +1,14 @@
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+exports_files(
+    ["alpha.thrift"],
+    visibility = ["//visibility:public"],
+)
+
+thrift_library(
+    name = "alpha",
+    srcs = ["alpha.thrift"],
+    strip_include_prefix = "/schemas",
+    visibility = ["//visibility:public"],
+    deps = ["//schemas/common"],
+)

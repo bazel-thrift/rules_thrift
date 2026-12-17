@@ -15,10 +15,26 @@ stardoc(
     deps = ["//cc:defs"],
 )
 
+stardoc(
+    name = "python_docgen",
+    out = "python_docgen.md",
+    input = "//python:defs.bzl",
+    deps = ["//python:defs"],
+)
+
+stardoc(
+    name = "python_extensions_docgen",
+    out = "python_extensions_docgen.md",
+    input = "//python:extensions.bzl",
+    deps = ["//python:extensions"],
+)
+
 write_source_files(
     name = "update",
     files = {
         "cc.md": ":cc_docgen",
+        "python.md": ":python_docgen",
+        "python_extensions.md": ":python_extensions_docgen",
         "thrift.md": ":thrift_docgen",
     },
     tags = ["stardoc_diff"],

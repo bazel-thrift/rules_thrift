@@ -1,0 +1,13 @@
+exports_files(
+    [
+        "test_cross_tree_collision.py",
+        "test_defs_only.py",
+        "test_external_fallback.py",
+        "test_inline_custom.py",
+        "test_parent_child_all_init.py",
+        "test_parent_shadows_child_empty_init.py",
+        "test_stub_runtime_isolation.py",
+        "test_thrift_e2e.py",
+    ],
+    visibility = ["//visibility:public"],
+)

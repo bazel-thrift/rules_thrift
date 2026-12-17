@@ -1,0 +1,3 @@
+load(":binding_tests.bzl", "binding_test_suite")
+
+binding_test_suite(name = "binding_tests")

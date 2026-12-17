@@ -1,0 +1,33 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//python:defs.bzl", "py_thrift_toolchain")
+load(":py_thrift_tests.bzl", "py_thrift_test_suite")
+
+filegroup(
+    name = "fake_runtime",
+    srcs = ["default.thrift"],
+)
+
+toolchain_type(
+    name = "alt_toolchain_type",
+)
+
+py_thrift_toolchain(
+    name = "alt_py_thrift",
+    include_path_validator = "//tests/toolchains:fake_validator",
+    stager = "//tests/toolchains:fake_stager",
+)
+
+toolchain(
+    name = "alt_py_thrift_toolchain",
+    toolchain = ":alt_py_thrift",
+    toolchain_type = ":alt_toolchain_type",
+)
+
+py_thrift_test_suite(name = "py_thrift_tests")
+
+sh_test(
+    name = "stage_py_thrift_test",
+    srcs = ["stage_py_thrift_test.sh"],
+    args = ["$(rootpath //python/private:stage_py_thrift)"],
+    data = ["//python/private:stage_py_thrift"],
+)

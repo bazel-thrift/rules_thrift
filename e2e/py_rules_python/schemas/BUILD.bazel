@@ -1,0 +1,110 @@
+load("@py_common//:schema_files.bzl", "local_thrift_src")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+load("@rules_thrift_python//:defs.bzl", "py_thrift_library")
+
+local_thrift_src(
+    name = "common_src",
+    src = "@py_common//schemas/common:common.thrift",
+    out = "common/common.thrift",
+)
+
+local_thrift_src(
+    name = "alpha_src",
+    src = "@py_common//schemas/alpha:alpha.thrift",
+    out = "alpha/alpha.thrift",
+)
+
+local_thrift_src(
+    name = "beta_src",
+    src = "@py_common//schemas/beta:beta.thrift",
+    out = "beta/beta.thrift",
+)
+
+local_thrift_src(
+    name = "parent_src",
+    src = "@py_common//schemas/parent:parent.thrift",
+    out = "parent/parent.thrift",
+)
+
+local_thrift_src(
+    name = "dup_a_src",
+    src = "@py_common//schemas/collision_a:dup.thrift",
+    out = "collision_a/dup.thrift",
+)
+
+local_thrift_src(
+    name = "dup_b_src",
+    src = "@py_common//schemas/collision_b:dup.thrift",
+    out = "collision_b/dup.thrift",
+)
+
+local_thrift_src(
+    name = "greeting_src",
+    src = "@py_common//schemas/stubs:greeting.thrift",
+    out = "stubs/greeting.thrift",
+)
+
+local_thrift_src(
+    name = "defs_only_src",
+    src = "@py_common//schemas/defs_only:defs_only.thrift",
+    out = "defs_only/defs_only.thrift",
+)
+
+thrift_library(
+    name = "common",
+    srcs = [":common_src"],
+    strip_include_prefix = "/schemas",
+    visibility = ["//visibility:public"],
+)
+
+py_thrift_library(
+    name = "common_py",
+    thrift = ":common",
+    visibility = ["//visibility:public"],
+)
+
+thrift_library(
+    name = "alpha",
+    srcs = [":alpha_src"],
+    strip_include_prefix = "/schemas",
+    visibility = ["//visibility:public"],
+    deps = [":common"],
+)
+
+thrift_library(
+    name = "beta",
+    srcs = [":beta_src"],
+    strip_include_prefix = "/schemas",
+    visibility = ["//visibility:public"],
+    deps = [":common"],
+)
+
+thrift_library(
+    name = "parent",
+    srcs = [":parent_src"],
+    visibility = ["//visibility:public"],
+)
+
+thrift_library(
+    name = "dup_a",
+    srcs = [":dup_a_src"],
+    visibility = ["//visibility:public"],
+)
+
+thrift_library(
+    name = "dup_b",
+    srcs = [":dup_b_src"],
+    visibility = ["//visibility:public"],
+)
+
+thrift_library(
+    name = "greeting",
+    srcs = [":greeting_src"],
+    visibility = ["//visibility:public"],
+)
+
+thrift_library(
+    name = "defs_only",
+    srcs = [":defs_only_src"],
+    visibility = ["//visibility:public"],
+)

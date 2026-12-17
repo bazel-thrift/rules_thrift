@@ -25,10 +25,13 @@ jobs:
           - bazel: "8.0.0"
             config: --config=floor
             gazelle_bazel: "8.2.0"
+            py_bazel: "8.6.0"
           - bazel: "8.x"
             gazelle_bazel: "8.x"
+            py_bazel: "8.x"
           - bazel: "9.x"
             gazelle_bazel: "9.x"
+            py_bazel: "9.x"
     runs-on: ${{ matrix.os }}
     env:
       USE_BAZEL_VERSION: ${{ matrix.bazel }}
@@ -68,6 +71,21 @@ jobs:
       - name: replaced include path validator
         working-directory: e2e/fbthrift
         run: BAZEL="bazel --bazelrc=${{ github.workspace }}/.bazelrc.ferris" sh check_replaced_validator.sh
+      - name: e2e/py_rules_python
+        working-directory: e2e/py_rules_python
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.py_bazel }}
+        run: BAZEL="bazel --bazelrc=${{ github.workspace }}/.bazelrc.ferris" sh check.sh
+      - name: e2e/py_rules_py
+        working-directory: e2e/py_rules_py
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.py_bazel }}
+        run: BAZEL="bazel --bazelrc=${{ github.workspace }}/.bazelrc.ferris" sh check.sh
+      - name: e2e/py_variant_only
+        working-directory: e2e/py_variant_only
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.py_bazel }}
+        run: BAZEL="bazel --bazelrc=${{ github.workspace }}/.bazelrc.ferris" sh check.sh
       - name: gazelle
         working-directory: gazelle
         env:

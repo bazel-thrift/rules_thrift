@@ -1,0 +1,12 @@
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+exports_files(
+    ["defs_only.thrift"],
+    visibility = ["//visibility:public"],
+)
+
+thrift_library(
+    name = "defs_only",
+    srcs = ["defs_only.thrift"],
+    visibility = ["//visibility:public"],
+)
