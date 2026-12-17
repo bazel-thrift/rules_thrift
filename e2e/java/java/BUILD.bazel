@@ -1,0 +1,24 @@
+load("@rules_java//java:java_test.bzl", "java_test")
+load("@rules_thrift//java:defs.bzl", "java_thrift_library")
+
+java_thrift_library(
+    name = "shapes_java",
+    deps = ["//idl:shapes_thrift"],
+)
+
+java_thrift_library(
+    name = "palette_java",
+    deps = ["//idl:palette_thrift"],
+)
+
+java_test(
+    name = "shapes_test",
+    srcs = ["ShapesTest.java"],
+    main_class = "e2e.ShapesTest",
+    use_testrunner = False,
+    deps = [
+        ":palette_java",
+        ":shapes_java",
+        "//:libthrift",
+    ],
+)

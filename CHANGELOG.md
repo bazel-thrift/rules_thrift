@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Java rules and aspect (`@rules_thrift//java:defs.bzl`)
+
+- `java_thrift_library`, `java_thrift_library_rule`, `java_thrift_aspect`, `default_java_thrift_aspect`, `java_thrift_toolchain`, `JavaThriftInfo` and `JavaThriftToolchainInfo`, generating and compiling Java per `thrift_library` via `rules_java` (8.6.1+) with no C++ tool added to the build (`e2e/java` tests Apache Thrift 0.22.0 with `libthrift`).
+- `ThriftJavaValidate` checks that a closure has no ambiguous include paths and no two libraries generating the same Java class, reading only direct dep outputs (skippable with `--norun_validations`).
+
 ### Python rules and aspect (`@rules_thrift//python:defs.bzl`)
 
 - `py_thrift_aspect`, `default_py_thrift_aspect`, `py_thrift_sources_rule`, `make_py_thrift_library`, `py_thrift_toolchain`, `PyThriftInfo` and `PyThriftToolchainInfo`, generating Python sources per `thrift_library` without depending on a specific Python ruleset (tested with `rules_python` and `aspect_rules_py`).

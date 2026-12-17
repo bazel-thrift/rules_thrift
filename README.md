@@ -38,11 +38,13 @@ page.
 
 ## Requirements
 
-- Bazel 8.0.0 or later, with Bzlmod. The tests and `e2e/fbthrift` run on 8.0.0, 8.x and 9.x.
+- Bazel 8.0.0 or later, with Bzlmod. The tests, `e2e/fbthrift` and `e2e/java` run on 8.0.0, 8.x and 9.x.
   On 8.0.0 the Stardoc diff tests, tagged `stardoc_diff`, are left out with `--config=floor`
   (`--test_tag_filters=-stardoc_diff` in `.bazelrc`): Stardoc there documents a `name` attribute
   on the aspect, so its output differs from the checked-in reference.
 - `rules_cc` 0.2.17 or later: earlier versions do not load with Bazel 9.
+- `rules_java` 8.6.1 or later, which Bazel 8.0.0 already resolves through `bazel_tools`; with
+  Bazel 9 the module graph resolves 9.1.0 or later. `e2e/java` uses 8.6.1.
 - `bazel_skylib` 1.7.1 or later, the version that `rules_cc` 0.2.17 asks for. In this
   repository the dev dependencies resolve it to 1.8, so the floor is checked by forcing 1.7.1
   with Bazel 8; with Bazel 9 the `rules_cc` graph itself needs 1.8.
@@ -61,6 +63,7 @@ page.
 |---|---|---|
 | `@rules_thrift//thrift:defs.bzl` | `thrift_library`, `thrift_toolchain`, `ThriftInfo`, `ThriftToolchainInfo` | [docs/thrift.md](docs/thrift.md) |
 | `@rules_thrift//cc:defs.bzl` | `cc_thrift_library`, `cc_thrift_hint`, `cc_thrift_toolchain`, `cc_thrift_aspect`, `cc_thrift_library_rule`, `default_cc_thrift_aspect`, `CcThriftInfo`, `CcThriftHintInfo`, `CcThriftToolchainInfo` | [docs/cc.md](docs/cc.md) |
+| `@rules_thrift//java:defs.bzl` | `java_thrift_library`, `java_thrift_toolchain`, `java_thrift_aspect`, `java_thrift_library_rule`, `default_java_thrift_aspect`, `JavaThriftInfo`, `JavaThriftToolchainInfo` | [docs/java.md](docs/java.md) |
 | `@rules_thrift//python:defs.bzl` | `make_py_thrift_library`, `py_thrift_toolchain`, `py_thrift_aspect`, `py_thrift_sources_rule`, `py_thrift_closure_aspect`, `py_thrift_closure_test`, `default_py_thrift_aspect`, `default_py_thrift_sources`, `PyThriftInfo`, `PyThriftToolchainInfo` | [docs/python.md](docs/python.md) |
 | `@rules_thrift//python:extensions.bzl` | `python` (Bzlmod binding extension) | [docs/python_extensions.md](docs/python_extensions.md) |
 
@@ -112,7 +115,7 @@ Gazelle can write these targets from `.thrift` files: see [gazelle/README.md](ga
   `aspect_hints` of the thrift target. The aspect reads only hints that return
   `CcThriftHintInfo` and ignores any other target there; the libraries of several hints add
   up.
-- Only the symbols that `thrift/defs.bzl`, `cc/defs.bzl`, `python/defs.bzl`, and
+- Only the symbols that `thrift/defs.bzl`, `cc/defs.bzl`, `java/defs.bzl`, `python/defs.bzl`, and
   `python/extensions.bzl` export are API. Anything else that can be loaded from the other files
   is private and may change.
 
@@ -146,12 +149,61 @@ variants with the same name declare the same outputs, and Bazel reports conflict
 Two variants cannot be applied on the same aspect path: a rule of your own that puts both on one
 attribute fails with a provider returned twice. Use one `cc_thrift_library_rule` per variant.
 
+## Java
+
+`java_thrift_library` gives a `JavaInfo` for `thrift_library` targets, and
+`java_thrift_toolchain` names the generator and the runtime:
+
+```starlark
+load("@rules_thrift//java:defs.bzl", "java_thrift_library", "java_thrift_toolchain")
+
+java_thrift_toolchain(
+    name = "apache_java_thrift",
+    generator_options = ["generated_annotations=suppress"],
+    runtime = ["@maven//:org_apache_thrift_libthrift"],
+)
+
+java_thrift_library(
+    name = "shapes_java",
+    deps = [":shapes_thrift"],
+)
+```
+
+Register it with a `toolchain()` of type `@rules_thrift//java:toolchain_type`. The rules load
+`JavaInfo` and `java_common` from `rules_java`, which every Bazel 8 or later module graph already
+has through `bazel_tools`, so `rules_thrift` asks for no newer version than Bazel brings.
+
+- An aspect generates each `.thrift` file into its own directory, packs the files of a
+  `thrift_library` into one source jar and compiles it with `java_common.compile`, once per
+  `thrift_library` however many targets reach it. Its jar exports the jars of its thrift deps. A
+  library whose files generate no class, such as one with only typedefs, gets an empty jar.
+- The runtime of the toolchain is a dep of every generated jar, not an export: code that uses its
+  classes, such as `TSerializer`, depends on it itself.
+- `java_thrift_aspect(name, ...)` and `java_thrift_library_rule(aspect)` make variants under
+  `_java_thrift_<name>`; the default one is `java`. Unlike `cc_thrift_library_rule`, the rule takes
+  no toolchain type: its only toolchain is the Java one, for the validation of its deps.
+- One validation action, `ThriftJavaValidate`, runs per library. It fails when an include path
+  names two `.thrift` files of the closure, and when two `thrift_library` targets generate the same
+  Java file, as two `.thrift` files with the same `namespace java` and type name do. Without it the
+  classpath would hold two classes with one name, and the first jar would win. Each action writes
+  the Java files of the closure of its library, so it reads only the outputs of its direct deps.
+  `java_thrift_library` also checks the union of its deps. `--norun_validations` skips it.
+- The rules add no C++ tool to a Java build: the generated files go into the source jar with the
+  `singlejar` of the Java toolchain, and the validator is a jar that runs on its Java runtime. So
+  wherever `java_library` builds, `java_thrift_library` does too, given a thrift compiler. The
+  default Java toolchain of `rules_java` still resolves a C++ toolchain in analysis, for its
+  `proguard_allowlister`.
+
+`e2e/java` builds the Apache Thrift compiler, uses `libthrift`, and runs `expect_failures.sh` for
+the duplicate classes.
+
 ## Toolchains
 
 | Type | Rule | Provides |
 |---|---|---|
 | `@rules_thrift//thrift:toolchain_type` | `thrift_toolchain` | The compiler, its flags, data and environment |
 | `@rules_thrift//cc:toolchain_type` | `cc_thrift_toolchain` | Generator, its options, the runtime `CcInfo`, compile flags and the include path validator |
+| `@rules_thrift//java:toolchain_type` | `java_thrift_toolchain` | Generator, its options, the runtime `JavaInfo` and javac flags |
 | `@rules_thrift//python:toolchain_type` | `py_thrift_toolchain` | Python generator and optional `.pyi` stub generator, options, `__init__.py` staging policy, stager and include path validator |
 
 The rules do not depend on a particular compiler. `e2e/fbthrift` registers the `thrift1`

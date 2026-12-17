@@ -1,5 +1,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_java//java:java_library.bzl", "java_library")
 load("//cc:defs.bzl", "cc_thrift_toolchain")
+load("//java:defs.bzl", "java_thrift_toolchain")
 load("//python:defs.bzl", "py_thrift_toolchain")
 load("//thrift:defs.bzl", "thrift_toolchain")
 load(":fake_executable.bzl", "fake_executable")
@@ -60,6 +62,27 @@ toolchain(
     name = "fake_cc_thrift_apache_toolchain",
     toolchain = ":fake_cc_thrift_apache",
     toolchain_type = "//cc:toolchain_type",
+    visibility = ["//tests:__subpackages__"],
+)
+
+java_library(
+    name = "fake_java_runtime",
+    srcs = ["FakeRuntime.java"],
+    visibility = ["//tests:__subpackages__"],
+)
+
+java_thrift_toolchain(
+    name = "fake_java_thrift",
+    generator_options = ["generated_annotations=suppress"],
+    javacopts = ["-Xlint:none"],
+    runtime = [":fake_java_runtime"],
+    visibility = ["//tests/toolchains:__subpackages__"],
+)
+
+toolchain(
+    name = "fake_java_thrift_toolchain",
+    toolchain = ":fake_java_thrift",
+    toolchain_type = "//java:toolchain_type",
     visibility = ["//tests:__subpackages__"],
 )
 
