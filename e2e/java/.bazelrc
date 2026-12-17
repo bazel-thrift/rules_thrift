@@ -1,0 +1,2 @@
+# Hosts without a JDK, such as CI containers, still run java_test targets.
+common --java_runtime_version=remotejdk_17

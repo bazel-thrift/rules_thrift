@@ -1,0 +1,11 @@
+toolchain_type(
+    name = "toolchain_type",
+    visibility = ["//tests:__subpackages__"],
+)
+
+toolchain(
+    name = "toolchain",
+    toolchain = "//tests/toolchains:fake_java_thrift",
+    toolchain_type = ":toolchain_type",
+    visibility = ["//tests:__subpackages__"],
+)

@@ -1,3 +1,4 @@
+load("@rules_java//java:java_binary.bzl", "java_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 sh_test(
@@ -6,4 +7,18 @@ sh_test(
     srcs = ["validate_include_paths_test.sh"],
     args = ["$(rootpath //cc/private:validate_include_paths)"],
     data = ["//cc/private:validate_include_paths"],
+)
+
+java_binary(
+    name = "validate_java",
+    main_class = "rules_thrift.java.Validate",
+    runtime_deps = ["//java/private:validate"],
+)
+
+sh_test(
+    name = "validate_java_test",
+    size = "small",
+    srcs = ["validate_java_test.sh"],
+    args = ["$(rootpath :validate_java)"],
+    data = [":validate_java"],
 )

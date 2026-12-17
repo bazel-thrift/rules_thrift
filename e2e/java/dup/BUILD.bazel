@@ -1,0 +1,36 @@
+load("@rules_thrift//java:defs.bzl", "java_thrift_library")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "a_thrift",
+    srcs = ["a/same.thrift"],
+    tags = ["manual"],
+)
+
+thrift_library(
+    name = "b_thrift",
+    srcs = ["b/same.thrift"],
+    tags = ["manual"],
+)
+
+thrift_library(
+    name = "b_over_a_thrift",
+    srcs = ["b/same.thrift"],
+    tags = ["manual"],
+    deps = [":a_thrift"],
+)
+
+java_thrift_library(
+    name = "a_and_b_java",
+    tags = ["manual"],
+    deps = [
+        ":a_thrift",
+        ":b_thrift",
+    ],
+)
+
+java_thrift_library(
+    name = "b_over_a_java",
+    tags = ["manual"],
+    deps = [":b_over_a_thrift"],
+)

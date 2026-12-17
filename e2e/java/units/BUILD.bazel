@@ -1,0 +1,15 @@
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "units_thrift",
+    srcs = ["defs/length.thrift"],
+    strip_include_prefix = "defs",
+    visibility = ["//visibility:public"],
+)
+
+thrift_library(
+    name = "ids_thrift",
+    srcs = ["defs/ids.thrift"],
+    strip_include_prefix = "defs",
+    visibility = ["//visibility:public"],
+)

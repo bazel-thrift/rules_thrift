@@ -2,3 +2,5 @@ test --test_output=errors
 common --check_direct_dependencies=off
 # The Bazel floor, 8.0.0: its Stardoc documents a name attribute on the aspect, so docs/ differs.
 test:floor --test_tag_filters=-stardoc_diff
+# Hosts without a JDK, such as CI containers, still run java_binary and java_test targets.
+common --java_runtime_version=remotejdk_17

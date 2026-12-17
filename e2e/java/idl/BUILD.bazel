@@ -1,0 +1,27 @@
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "common_thrift",
+    srcs = ["common.thrift"],
+    deps = [
+        "//units:ids_thrift",
+        "//units:units_thrift",
+    ],
+)
+
+thrift_library(
+    name = "shapes_thrift",
+    srcs = ["shapes.thrift"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":common_thrift",
+        "//units:units_thrift",
+    ],
+)
+
+thrift_library(
+    name = "palette_thrift",
+    srcs = ["palette.thrift"],
+    visibility = ["//visibility:public"],
+    deps = [":common_thrift"],
+)

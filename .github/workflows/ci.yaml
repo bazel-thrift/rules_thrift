@@ -73,6 +73,12 @@ jobs:
       - name: replaced include path validator
         working-directory: e2e/fbthrift
         run: BAZEL="bazel --bazelrc=${{ github.workspace }}/.bazelrc.ferris" sh check_replaced_validator.sh
+      - name: e2e/java
+        working-directory: e2e/java
+        run: bazel --bazelrc="${{ github.workspace }}/.bazelrc.ferris" test //...
+      - name: duplicate Java classes
+        working-directory: e2e/java
+        run: BAZEL="bazel --bazelrc=${{ github.workspace }}/.bazelrc.ferris" sh expect_failures.sh
       - name: e2e/py_rules_python
         working-directory: e2e/py_rules_python
         env:
