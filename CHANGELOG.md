@@ -2,31 +2,28 @@
 
 ## Unreleased
 
-### Breaking
+## 0.1.0
 
-- Requires Bazel 8.0.0 or later (`bazel_compatibility`), `rules_cc` 0.2.17 or later, the first version that loads with Bazel 9, and `bazel_skylib` 1.7.1 or later.
-- `thrift_library` no longer has `cc_deps`. Put the C++ libraries in a `cc_thrift_hint` named in `aspect_hints`; Gazelle moves them there.
-- `CcThriftInfo` and `CcThriftToolchainInfo` are defined in `cc/providers.bzl`, which changes their identity; load them from `cc/defs.bzl`. `cc/defs.bzl` also exports `default_cc_thrift_aspect`, so another rule can attach it and share the outputs of `cc_thrift_library`.
-- `cc_thrift_aspect` takes a required `name`, and each aspect writes under `_cc_thrift_<name>`, `_cc_thrift_<name>/<target>/<file>/gen/...`; the default aspect uses `cc`. The C++ compile and link name is `_cc_thrift_<name>/<target>` instead of `<target>__cc_thrift`. A `cc_library` named `<target>__cc_thrift` and two variants whose toolchain types share a name no longer collide.
-- `thrift_library` defaults `strip_include_prefix` to `/`, the repository root: `include` statements of libraries that used the default now start with the package path. Use `strip_include_prefix = "."` to keep the package as the include root. Gazelle writes `"."` where it used to leave the attribute out.
-- `cc_thrift_library` generates each `.thrift` file into one directory, `_cc_thrift/<target>/<file>/gen/<prefix>/<output_dir>`, by running the compiler directly instead of a bash script. The `srcs` and `hdrs` directories are gone, and `CcThriftInfo.generated_sources` holds one directory per file.
-- With an include root other than the repository root, `cc_thrift_library` generates the headers of a file at its include root as `gen-cpp2/<file>.h`, without the package, so that includes without a directory across packages resolve. It fails when two libraries in its deps generate the same header paths.
-- Two libraries that generate the same header paths fail the build in a validation action instead of in analysis, so `--norun_validations` skips the check. The C++ aspect runs it on the closure of each library, so other rules that attach `default_cc_thrift_aspect` get it too, and `cc_thrift_library` runs it on the union of its deps.
-- `cc_thrift_library_rule` takes the `cc_thrift_toolchain_type` of its aspect as a second, required argument, and fails in analysis when a dep was generated with another type.
+Initial release of `rules_thrift` for Bazel 8.0.0+ (Bzlmod), requiring `rules_cc` 0.2.17+ and `bazel_skylib` 1.7.1+.
 
-### Added
+### Thrift IDL rules (`@rules_thrift//thrift:defs.bzl`)
 
-- `bzl_library` targets `@rules_thrift//thrift:defs` and `@rules_thrift//cc:defs`, for the Stardoc of macros and rules that load the API.
-- An API reference generated with Stardoc, `docs/thrift.md` and `docs/cc.md`, and a README for the Gazelle extension with its directives and the rules it owns.
-- The C++ aspect fails the build when an `include` path names files under two include roots of a library's closure, through a validation action (`ThriftCcValidateIncludePaths`) that names both files and their libraries. `--norun_validations` skips it. The check runs `include_path_validator` of `cc_thrift_toolchain`, a C++ tool built for the execution platform by default, which can be replaced by a prebuilt one.
-- Gazelle writes the C++ libraries of `thrift_cpp_include` into a `<library>_cc_hint` `cc_thrift_hint` named in `aspect_hints`, instead of `cc_deps`, and moves existing `cc_deps` there. It adds or removes only its own `<library>_cc_hint` in `aspect_hints`, keeps the other entries, and leaves a value that is not a list, such as a `select`, as it is, logging the hint to add by hand. It finds and removes its rules also under the kinds that `# gazelle:map_kind` maps them to, but never removes a rule whose kind more than one kind maps to, since it may belong to another language. A `cc_thrift_hint` named `*_cc_hint` that Gazelle no longer needs is removed.
-- `cc_thrift_hint` and `CcThriftHintInfo`: the C++ libraries for generated code go in `aspect_hints` of the thrift target. The libraries of several hints add up.
-- `cc_thrift_hint.include_prefix` and `CcThriftHintInfo.include_prefix`: a directory that the generated header paths start with, `<include_prefix>/<path under the include root>/<output_dir>/<file>`, to keep the header paths of an existing C++ code base, such as the package for files at their include root. At most one hint of a target may set it, and `deps` is optional when it is set. The `CcThriftHintInfo` constructor fails on a path that is not normalized and relative. Only `include` statements without a directory reach the prefixed headers.
-- Gazelle writes one `cc_thrift_hint` named `cc_thrift_include_prefix` per package with `# gazelle:thrift_cc_include_prefix <path>`, where `{package}` stands for the package path, and names it in `aspect_hints` of every library there. An empty value turns it off for the package and its subpackages.
-- The C++ aspect works on any rule that provides `ThriftInfo` and names its thrift dependencies in a list attribute called `deps`; other targets in `deps` are skipped, and a wrong contract fails naming the target.
-- `ThriftInfo` and `CcThriftInfo` check the type of every field when they are built, and fail naming the field. Every field is required.
+- `thrift_library`, `thrift_toolchain`, `ThriftInfo`, and `ThriftToolchainInfo`, with `@rules_thrift//thrift:toolchain_type` decoupled from any specific Thrift compiler.
+- `strip_include_prefix` defaults to `/` (repository root) and supports package-relative (`"."`) or repository-relative roots; `generator_options` apply per library.
+- Strict field validation on `ThriftInfo` and support for custom rules that provide `ThriftInfo` with a list `deps` attribute.
 
-### Fixed
+### C++ rules and aspect (`@rules_thrift//cc:defs.bzl`)
 
-- `cc_thrift_library` and `CcThriftInfo.archives` give one archive per `thrift_library`, the non-PIC one when the toolchain builds both, instead of both. Building a `cc_thrift_library` directly no longer compiles each generated source twice, once with PIC and once without; binaries still link the one they need from `CcInfo`.
-- `cc_thrift_library` builds `thrift_library` targets of the root package: their generated code now includes the headers of other root-package libraries as `./gen-cpp2/<file>.h` instead of `<file>.h`.
+- `cc_thrift_library`, `cc_thrift_toolchain`, `default_cc_thrift_aspect`, `CcThriftInfo`, and `CcThriftToolchainInfo`, generating C++ sources into tree artifacts and producing one archive per `thrift_library`.
+- `cc_thrift_aspect` and `cc_thrift_library_rule` for multiple compiler/toolchain variants isolated under `_cc_thrift_<name>`.
+- `cc_thrift_hint` and `CcThriftHintInfo` via `aspect_hints` to attach C++ libraries for `cpp_include` statements and configure generated header prefixes (`include_prefix`).
+
+### Include and header path validation
+
+- `ThriftCcValidateIncludePaths` validation action checking for ambiguous `include` paths across include roots and colliding generated header paths across a library closure or `cc_thrift_library` deps (skippable with `--norun_validations`).
+- Replaceable `include_path_validator` tool on `cc_thrift_toolchain`, with a fixed parameter-file format as of `0.1.0`.
+
+### Documentation and tooling
+
+- Stardoc API references (`docs/thrift.md` and `docs/cc.md`) and `bzl_library` targets `@rules_thrift//thrift:defs` and `@rules_thrift//cc:defs`.
+- `gazelle_rules_thrift` extension (`gazelle/`, requiring Bazel 8.2.0+) generating `thrift_library`, `cc_thrift_hint`, and `cc_thrift_library` targets. It is not published as a separate BCR module in `0.1.0`; consume it from the release archive via `archive_override` (see `gazelle/README.md` and the release notes).
