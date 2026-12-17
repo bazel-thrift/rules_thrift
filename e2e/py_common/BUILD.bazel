@@ -1,0 +1,112 @@
+load("@rules_thrift//python:defs.bzl", "py_thrift_toolchain")
+load("@rules_thrift//thrift:defs.bzl", "thrift_toolchain")
+
+thrift_toolchain(
+    name = "apache_thrift_compiler",
+    compiler = "@apache_thrift//:thrift",
+)
+
+toolchain(
+    name = "apache_thrift_toolchain",
+    toolchain = ":apache_thrift_compiler",
+    toolchain_type = "@rules_thrift//thrift:toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+py_thrift_toolchain(
+    name = "apache_py_thrift",
+    generator = "py",
+    generator_options = [
+        "enum",
+        "type_hints",
+    ],
+)
+
+toolchain(
+    name = "apache_py_thrift_toolchain",
+    toolchain = ":apache_py_thrift",
+    toolchain_type = "@rules_thrift//python:toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "synth_thrift_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "synth_py_thrift_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+thrift_toolchain(
+    name = "synth_compiler_impl",
+    compiler = "//stub_compiler:fake_stub_compiler",
+)
+
+toolchain(
+    name = "synth_thrift_toolchain",
+    toolchain = ":synth_compiler_impl",
+    toolchain_type = ":synth_thrift_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+py_thrift_toolchain(
+    name = "synth_py_thrift_impl",
+    generator = "synth_py",
+    pyi_generator = "synth_pyi",
+)
+
+toolchain(
+    name = "synth_py_thrift_toolchain",
+    toolchain = ":synth_py_thrift_impl",
+    toolchain_type = ":synth_py_thrift_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "synth_empty_init_py_thrift_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+py_thrift_toolchain(
+    name = "synth_empty_init_py_thrift_impl",
+    generator = "synth_py",
+    init_file_policy = "empty",
+    pyi_generator = "synth_pyi",
+)
+
+toolchain(
+    name = "synth_empty_init_py_thrift_toolchain",
+    toolchain = ":synth_empty_init_py_thrift_impl",
+    toolchain_type = ":synth_empty_init_py_thrift_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+toolchain_type(
+    name = "empty_init_py_thrift_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+py_thrift_toolchain(
+    name = "apache_py_thrift_empty_init",
+    generator = "py",
+    generator_options = [
+        "enum",
+        "type_hints",
+    ],
+    init_file_policy = "empty",
+)
+
+toolchain(
+    name = "apache_py_thrift_empty_init_toolchain",
+    toolchain = ":apache_py_thrift_empty_init",
+    toolchain_type = ":empty_init_py_thrift_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "py_runtime_srcs",
+    actual = "@apache_thrift//:py_runtime_srcs",
+    visibility = ["//visibility:public"],
+)

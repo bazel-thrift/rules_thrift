@@ -2,11 +2,17 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_java//java:java_library.bzl", "java_library")
 load("//cc:defs.bzl", "cc_thrift_toolchain")
 load("//java:defs.bzl", "java_thrift_toolchain")
+load("//python:defs.bzl", "py_thrift_toolchain")
 load("//thrift:defs.bzl", "thrift_toolchain")
 load(":fake_executable.bzl", "fake_executable")
 load(":toolchain_tests.bzl", "toolchain_test_suite")
 
 fake_executable(name = "fake_compiler")
+
+fake_executable(
+    name = "fake_stager",
+    visibility = ["//tests:__subpackages__"],
+)
 
 fake_executable(
     name = "fake_validator",
@@ -77,5 +83,42 @@ toolchain(
     name = "fake_java_thrift_toolchain",
     toolchain = ":fake_java_thrift",
     toolchain_type = "//java:toolchain_type",
+    visibility = ["//tests:__subpackages__"],
+)
+
+py_thrift_toolchain(
+    name = "fake_py_thrift",
+    generator = "py",
+    generator_options = [
+        "enum",
+        "type_hints",
+    ],
+    include_path_validator = ":fake_validator",
+    stager = ":fake_stager",
+    visibility = ["//tests:__subpackages__"],
+)
+
+toolchain(
+    name = "fake_py_thrift_toolchain",
+    toolchain = ":fake_py_thrift",
+    toolchain_type = "//python:toolchain_type",
+    visibility = ["//tests:__subpackages__"],
+)
+
+py_thrift_toolchain(
+    name = "fake_py_thrift_dual",
+    generator = "py",
+    generator_options = ["enum"],
+    include_path_validator = ":fake_validator",
+    pyi_generator = "mstch_pyi",
+    pyi_generator_options = ["strict"],
+    stager = ":fake_stager",
+    visibility = ["//tests:__subpackages__"],
+)
+
+toolchain(
+    name = "fake_py_thrift_dual_toolchain",
+    toolchain = ":fake_py_thrift_dual",
+    toolchain_type = "//python:toolchain_type",
     visibility = ["//tests:__subpackages__"],
 )

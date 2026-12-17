@@ -1,0 +1,228 @@
+load("@py_common//:runtime_files.bzl", "thrift_runtime_files")
+load("@rules_py//py:defs.bzl", "py_library", "py_test")
+load("@rules_thrift//python:defs.bzl", "py_thrift_closure_test")
+load("@rules_thrift_python//:defs.bzl", "py_thrift_library")
+load(
+    ":bindings.bzl",
+    "empty_init_py_thrift_library",
+    "inline_synth_py_thrift_library",
+    "layer1_py_thrift_library",
+    "synth_empty_init_py_thrift_library",
+    "synth_py_thrift_library",
+)
+load(":pyi_provider_test.bzl", "pyi_provider_test_suite")
+
+thrift_runtime_files(
+    name = "apache_thrift_runtime_files",
+    srcs = ["@py_common//:py_runtime_srcs"],
+)
+
+py_library(
+    name = "apache_thrift_runtime",
+    srcs = [":apache_thrift_runtime_files"],
+    imports = ["apache_thrift_runtime_files"],
+    visibility = ["//visibility:public"],
+)
+
+py_thrift_library(
+    name = "alpha_py",
+    thrift = "//schemas:alpha",
+    deps = ["//schemas:common_py"],
+)
+
+layer1_py_thrift_library(
+    name = "beta_py",
+    thrift = "//schemas:beta",
+    deps = ["//schemas:common_py"],
+)
+
+py_test(
+    name = "diamond_test",
+    srcs = ["@py_common//tests:test_thrift_e2e.py"],
+    main = "@py_common//tests:test_thrift_e2e.py",
+    deps = [
+        ":alpha_py",
+        ":beta_py",
+    ],
+)
+
+py_thrift_library(
+    name = "external_common_py",
+    thrift = "@py_common//schemas/common",
+)
+
+py_test(
+    name = "external_repo_fallback_test",
+    srcs = ["@py_common//tests:test_external_fallback.py"],
+    main = "@py_common//tests:test_external_fallback.py",
+    deps = [":external_common_py"],
+)
+
+py_thrift_library(
+    name = "dup_a_py",
+    thrift = "//schemas:dup_a",
+)
+
+py_thrift_library(
+    name = "dup_b_py",
+    thrift = "//schemas:dup_b",
+)
+
+py_test(
+    name = "cross_tree_collision_test",
+    srcs = ["@py_common//tests:test_cross_tree_collision.py"],
+    main = "@py_common//tests:test_cross_tree_collision.py",
+    deps = [
+        ":dup_a_py",
+        ":dup_b_py",
+    ],
+)
+
+py_thrift_library(
+    name = "cross_tree_collision_validated",
+    tags = ["manual"],
+    thrift = "//schemas:common",
+    deps = [
+        ":dup_a_py",
+        ":dup_b_py",
+    ],
+)
+
+py_thrift_library(
+    name = "missing_dep_py",
+    tags = ["manual"],
+    thrift = "//schemas:alpha",
+)
+
+synth_py_thrift_library(
+    name = "stub_demo_py",
+    thrift = "//schemas:greeting",
+)
+
+synth_empty_init_py_thrift_library(
+    name = "stub_demo_empty_init_py",
+    thrift = "//schemas:greeting",
+)
+
+py_test(
+    name = "stub_runtime_isolation_test",
+    srcs = ["@py_common//tests:test_stub_runtime_isolation.py"],
+    main = "@py_common//tests:test_stub_runtime_isolation.py",
+    deps = [":stub_demo_py"],
+)
+
+inline_synth_py_thrift_library(
+    name = "inline_stub_demo_py",
+    thrift = "//schemas:greeting",
+)
+
+py_test(
+    name = "inline_custom_test",
+    srcs = ["@py_common//tests:test_inline_custom.py"],
+    main = "@py_common//tests:test_inline_custom.py",
+    deps = [":inline_stub_demo_py"],
+)
+
+pyi_provider_test_suite(name = "pyi_provider_tests")
+
+py_thrift_library(
+    name = "parent_py",
+    thrift = "//schemas:parent",
+)
+
+py_test(
+    name = "parent_child_default_all_init_test",
+    srcs = ["@py_common//tests:test_parent_child_all_init.py"],
+    main = "@py_common//tests:test_parent_child_all_init.py",
+    deps = [
+        ":alpha_py",
+        ":parent_py",
+    ],
+)
+
+empty_init_py_thrift_library(
+    name = "common_empty_py",
+    thrift = "//schemas:common",
+)
+
+empty_init_py_thrift_library(
+    name = "alpha_empty_py",
+    thrift = "//schemas:alpha",
+    deps = [":common_empty_py"],
+)
+
+empty_init_py_thrift_library(
+    name = "parent_empty_py",
+    thrift = "//schemas:parent",
+)
+
+py_test(
+    name = "parent_shadows_child_empty_init_test",
+    srcs = ["@py_common//tests:test_parent_shadows_child_empty_init.py"],
+    main = "@py_common//tests:test_parent_shadows_child_empty_init.py",
+    deps = [
+        ":alpha_empty_py",
+        ":parent_empty_py",
+    ],
+)
+
+py_thrift_closure_test(
+    name = "diamond_closure_test",
+    deps = [
+        ":alpha_py",
+        ":beta_py",
+        ":parent_py",
+    ],
+)
+
+py_thrift_closure_test(
+    name = "collision_closure_test",
+    tags = ["manual"],
+    deps = [
+        ":dup_a_py",
+        ":dup_b_py",
+    ],
+)
+
+py_thrift_closure_test(
+    name = "shadow_closure_test",
+    tags = ["manual"],
+    deps = [
+        ":alpha_empty_py",
+        ":parent_empty_py",
+    ],
+)
+
+genrule(
+    name = "probe_gen",
+    outs = ["probe_gen.py"],
+    cmd = "echo 'X = 1' > $@",
+)
+
+py_library(
+    name = "helper_with_gen_src",
+    srcs = [":probe_gen"],
+    tags = ["manual"],
+    deps = [
+        ":dup_a_py",
+        ":dup_b_py",
+    ],
+)
+
+py_thrift_closure_test(
+    name = "gen_src_helper_closure_test",
+    tags = ["manual"],
+    deps = [":helper_with_gen_src"],
+)
+
+py_thrift_library(
+    name = "defs_only_py",
+    thrift = "//schemas:defs_only",
+)
+
+py_test(
+    name = "defs_only_test",
+    srcs = ["@py_common//tests:test_defs_only.py"],
+    main = "@py_common//tests:test_defs_only.py",
+    deps = [":defs_only_py"],
+)

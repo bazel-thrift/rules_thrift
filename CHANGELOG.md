@@ -2,14 +2,15 @@
 
 ## Unreleased
 
-### Java rules (`@rules_thrift//java:defs.bzl`)
+### Java rules and aspect (`@rules_thrift//java:defs.bzl`)
 
-- `java_thrift_library`, `java_thrift_library_rule`, `java_thrift_aspect`, `default_java_thrift_aspect`, `java_thrift_toolchain`, `JavaThriftInfo` and `JavaThriftToolchainInfo`. An aspect generates Java once per `thrift_library`, packs it into a source jar and compiles it with `java_common.compile`; the jar of a library exports those of its deps, and the runtime of the toolchain is a dep, not an export.
-- One validation action per library, `ThriftJavaValidate`, fails when an include path names two `.thrift` files and when two libraries generate the same Java file; it reads only the outputs of the direct deps. `--norun_validations` skips it.
-- The Java rules add no C++ tool: they pack with the `singlejar` of the Java toolchain and run the validator on its Java runtime.
-- `rules_thrift` depends on `rules_java` 8.6.1 or later, the version that Bazel 8.0.0 already brings.
-- `bzl_library` target `@rules_thrift//java:defs` and Stardoc API reference `docs/java.md`.
-- `e2e/java` builds the Apache Thrift 0.22.0 compiler and round-trips structs through the compact and binary protocols of `libthrift`.
+- `java_thrift_library`, `java_thrift_library_rule`, `java_thrift_aspect`, `default_java_thrift_aspect`, `java_thrift_toolchain`, `JavaThriftInfo` and `JavaThriftToolchainInfo`, generating and compiling Java per `thrift_library` via `rules_java` (8.6.1+) with no C++ tool added to the build (`e2e/java` tests Apache Thrift 0.22.0 with `libthrift`).
+- `ThriftJavaValidate` checks that a closure has no ambiguous include paths and no two libraries generating the same Java class, reading only direct dep outputs (skippable with `--norun_validations`).
+
+### Python rules and aspect (`@rules_thrift//python:defs.bzl`)
+
+- `py_thrift_aspect`, `default_py_thrift_aspect`, `py_thrift_sources_rule`, `make_py_thrift_library`, `py_thrift_toolchain`, `PyThriftInfo` and `PyThriftToolchainInfo`, generating Python sources per `thrift_library` without depending on a specific Python ruleset (tested with `rules_python` and `aspect_rules_py`).
+- `py_thrift_closure_test` and `py_thrift_closure_aspect` check that a closure has no two libraries generating the same module, with or without the default `@rules_thrift//python:toolchain_type` registered.
 
 ## 0.1.0
 

@@ -28,6 +28,25 @@ def _test_fake_java_thrift_impl(env, target):
     env.expect.that_collection(java_thrift.javacopts).contains_exactly(["-Xlint:none"])
     env.expect.that_collection([jar.basename for jar in java_thrift.runtime.compile_jars.to_list()]).contains_exactly(["libfake_java_runtime-hjar.jar"])
 
+def _test_fake_py_thrift(name):
+    analysis_test(name = name, impl = _test_fake_py_thrift_impl, target = ":fake_py_thrift")
+
+def _test_fake_py_thrift_impl(env, target):
+    py_thrift = target[platform_common.ToolchainInfo].py_thrift
+    env.expect.that_str(py_thrift.generator).equals("py")
+    env.expect.that_collection(py_thrift.generator_options).contains_exactly(["enum", "type_hints"])
+    env.expect.that_str(py_thrift.pyi_generator).equals("")
+    env.expect.that_str(py_thrift.init_file_policy).equals("all")
+
+def _test_fake_py_thrift_dual(name):
+    analysis_test(name = name, impl = _test_fake_py_thrift_dual_impl, target = ":fake_py_thrift_dual")
+
+def _test_fake_py_thrift_dual_impl(env, target):
+    py_thrift = target[platform_common.ToolchainInfo].py_thrift
+    env.expect.that_str(py_thrift.generator).equals("py")
+    env.expect.that_str(py_thrift.pyi_generator).equals("mstch_pyi")
+    env.expect.that_collection(py_thrift.pyi_generator_options).contains_exactly(["strict"])
+
 def toolchain_test_suite(name):
     """Declares the analysis tests for the test toolchains.
 
@@ -40,5 +59,7 @@ def toolchain_test_suite(name):
             _test_fake_thrift,
             _test_fake_cc_thrift,
             _test_fake_java_thrift,
+            _test_fake_py_thrift,
+            _test_fake_py_thrift_dual,
         ],
     )

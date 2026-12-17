@@ -1,0 +1,42 @@
+module(
+    name = "e2e_py_rules_py",
+    version = "0.0.0",
+)
+
+bazel_dep(name = "py_common", version = "0.0.0")
+bazel_dep(name = "rules_py", version = "2.0.0-rc0")
+bazel_dep(name = "rules_testing", version = "0.8.0")
+bazel_dep(name = "rules_thrift", version = "0.0.0")
+local_path_override(
+    module_name = "rules_thrift",
+    path = "../..",
+)
+
+local_path_override(
+    module_name = "py_common",
+    path = "../py_common",
+)
+
+interpreters = use_extension("@rules_py//py:extensions.bzl", "python_interpreters")
+interpreters.toolchain(
+    python_version = "3.12",
+)
+use_repo(interpreters, "python_interpreters")
+
+register_toolchains(
+    "@python_interpreters//:all",
+    "@py_common//:apache_thrift_toolchain",
+    "@py_common//:apache_py_thrift_toolchain",
+    "@py_common//:apache_py_thrift_empty_init_toolchain",
+    "@py_common//:synth_thrift_toolchain",
+    "@py_common//:synth_py_thrift_toolchain",
+    "@py_common//:synth_empty_init_py_thrift_toolchain",
+)
+
+thrift_py = use_extension("@rules_thrift//python:extensions.bzl", "python")
+thrift_py.bind(
+    py_library = "@rules_py//py:defs.bzl",
+    pyi_srcs_attr = "srcs",
+    runtime = ["//:apache_thrift_runtime"],
+)
+use_repo(thrift_py, "rules_thrift_python")
