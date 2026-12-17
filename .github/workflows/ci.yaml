@@ -59,6 +59,8 @@ jobs:
           fi
       - name: rules_thrift
         run: bazel --bazelrc="${{ github.workspace }}/.bazelrc.ferris" test ${{ matrix.config }} //...
+      - name: release archive consumer
+        run: BAZEL="bazel --bazelrc=${{ github.workspace }}/.bazelrc.ferris" sh tests/release_archive_test.sh
       - name: e2e/fbthrift
         working-directory: e2e/fbthrift
         run: bazel --bazelrc="${{ github.workspace }}/.bazelrc.ferris" test //...
