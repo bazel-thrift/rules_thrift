@@ -3,4 +3,5 @@ docs/*.md linguist-generated=true
 /BUILD.bazel export-ignore
 /root_package_fixture.thrift export-ignore
 /tests export-ignore
+/python/private/tests export-ignore
 docs/BUILD.bazel export-ignore
