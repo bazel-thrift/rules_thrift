@@ -13,7 +13,7 @@ jobs:
     uses: bazel-contrib/.github/.github/workflows/release_ruleset.yaml@v7.7.0
     with:
       release_files: rules_thrift-*.tar.gz
-      prerelease: false
+      prerelease: ${{ contains(github.ref_name, '-') }}
       tag_name: ${{ github.ref_name }}
   publish:
     needs: release

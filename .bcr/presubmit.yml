@@ -9,6 +9,8 @@ tasks:
     build_targets:
       - "@rules_thrift//thrift:all"
       - "@rules_thrift//cc:all"
+      - "@rules_thrift//python:all"
+      - "@rules_thrift//python/private:all"
 bcr_test_module:
   module_path: "e2e/fbthrift"
   matrix:
