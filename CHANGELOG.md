@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Python rules and aspect (`@rules_thrift//python:defs.bzl`)
+
+- `py_thrift_aspect`, `default_py_thrift_aspect`, `py_thrift_sources_rule`, `make_py_thrift_library`, `py_thrift_toolchain`, `PyThriftInfo` and `PyThriftToolchainInfo`, generating Python sources per `thrift_library` without depending on a specific Python ruleset (tested with `rules_python` and `aspect_rules_py`).
+- `py_thrift_closure_test` and `py_thrift_closure_aspect` check that a closure has no two libraries generating the same module, with or without the default `@rules_thrift//python:toolchain_type` registered.
+
 ## 0.1.0
 
 Initial release of `rules_thrift` for Bazel 8.0.0+ (Bzlmod), requiring `rules_cc` 0.2.17+ and `bazel_skylib` 1.7.1+.
