@@ -17,6 +17,7 @@ jobs:
       tag_name: ${{ github.ref_name }}
   publish:
     needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
     uses: ./.github/workflows/publish.yaml
     with:
       tag_name: ${{ github.ref_name }}
