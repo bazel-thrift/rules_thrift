@@ -36,8 +36,11 @@ EOF
 cd "$consumer"
 $bazel_command query @rules_thrift//... >/dev/null
 $bazel_command build \
+  --java_runtime_version=remotejdk_17 \
   @rules_thrift//... \
   @rules_thrift//thrift:all \
   @rules_thrift//cc:all \
   @rules_thrift//python:all \
-  @rules_thrift//python/private:all
+  @rules_thrift//python/private:all \
+  @rules_thrift//java:all \
+  @rules_thrift//java/private:all

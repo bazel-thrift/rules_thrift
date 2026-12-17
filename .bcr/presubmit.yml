@@ -6,11 +6,15 @@ tasks:
     name: "Build the rules"
     platform: ${{ platform }}
     bazel: ${{ bazel }}
+    build_flags:
+      - "--java_runtime_version=remotejdk_17"
     build_targets:
       - "@rules_thrift//thrift:all"
       - "@rules_thrift//cc:all"
       - "@rules_thrift//python:all"
       - "@rules_thrift//python/private:all"
+      - "@rules_thrift//java:all"
+      - "@rules_thrift//java/private:all"
 bcr_test_module:
   module_path: "e2e/fbthrift"
   matrix:
