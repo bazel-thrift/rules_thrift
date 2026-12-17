@@ -41,16 +41,16 @@ jobs:
         with:
           repository-cache: true
       - id: ferris
-        uses: ferrisbuild/ferrisrbe/github/setup@1525a494c253fb4c4cbb79bb26f3ae174360b9b7 # v3.2.0
+        uses: ferrisbuild/ferrisbuild/github/setup@eabd5e32e283bc92999fd0291874963346a0d7d7 # v4.0.0
         with:
           tenant: gh-rules-thrift
-          version: v3.2.0
-          sha256: ${{ matrix.os == 'macos-latest' && '33d06102753a815cdcf6e704d7204464b8df9764fbf728a1443452a071c8ff37' || '56f63a926d09bd2322aab82af2e3e5d8cccf3618e714f8eca6f58f2e46db4709' }}
+          version: v4.0.0
+          sha256: ${{ matrix.os == 'macos-latest' && 'cf46d6dc8107744e4d9fc5657c27dea326bd86af83197033fb78582daf5c53bd' || 'ad67e33d263e0df0a40c921cf6e6bb391f642caf53dcd5c7d75ffed091aeedf9' }}
           bes: true
           remote-cache: true
           remote-execution: false
           job-name: test-${{ matrix.os }}-${{ matrix.bazel }}
-      - name: Configure FerrisRBE timeouts and PR cache policy
+      - name: Configure FerrisBuild timeouts and PR cache policy
         if: steps.ferris.outputs.enabled == 'true'
         run: |
           echo "common --remote_timeout=15s" >> "${{ steps.ferris.outputs.bazelrc }}"
