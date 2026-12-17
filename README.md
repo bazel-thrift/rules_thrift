@@ -170,8 +170,7 @@ its `_types.h`-style suffix and its owner label for every `.thrift` file. `cc_th
 sends no roots and no sources, only headers. The tool reports on stderr each include path that
 names two files and each header path that two libraries generate, and exits non-zero, or writes
 an empty `<output>` and exits 0. It exits non-zero on a file of another shape. The format is
-fixed with 0.1.0; until then, use a validator built from the same version of rules_thrift.
-`e2e/fbthrift/validator` defines a toolchain with another validator, and
+fixed as of 0.1.0. `e2e/fbthrift/validator` defines a toolchain with another validator, and
 `e2e/fbthrift/check_replaced_validator.sh` checks that a build runs it and does not build the
 default one.
 
