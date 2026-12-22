@@ -30,7 +30,7 @@ cc_thrift_toolchain = rule(
         ),
         "include_prefix_option": attr.string(
             default = "include_prefix={prefix}",
-            doc = "The generator option for header include paths; {prefix} is the header prefix of the .thrift file, see cc_thrift_library.",
+            doc = "The generator option for header include paths; {prefix} is the header prefix of the .thrift file, see cc_thrift_library. When empty (for example Apache Thrift cpp without include_prefix), each generated output directory is also added to system_includes so bare generated #include directives resolve, and bare header basenames are checked for collisions.",
         ),
         "output_dir": attr.string(
             default = "gen-cpp2",

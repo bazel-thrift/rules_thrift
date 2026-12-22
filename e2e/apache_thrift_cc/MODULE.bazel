@@ -1,0 +1,33 @@
+module(name = "rules_thrift_e2e_apache_thrift_cc")
+
+bazel_dep(name = "rules_thrift")
+local_path_override(
+    module_name = "rules_thrift",
+    path = "../..",
+)
+
+bazel_dep(name = "ext_idl")
+local_path_override(
+    module_name = "ext_idl",
+    path = "../ext_idl",
+)
+
+bazel_dep(name = "bazel_skylib", version = "1.9.0")
+bazel_dep(name = "googletest", version = "1.17.0.bcr.2")
+bazel_dep(name = "rules_cc", version = "0.2.22")
+bazel_dep(name = "thrift", version = "0.22.0")
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "apache_thrift_compiler",
+    build_file = "//:apache_thrift.BUILD.bazel",
+    sha256 = "794a0e455787960d9f27ab92c38e34da27e8deeda7a5db0e59dc64a00df8a1e5",
+    strip_prefix = "thrift-0.22.0",
+    urls = ["https://archive.apache.org/dist/thrift/0.22.0/thrift-0.22.0.tar.gz"],
+)
+
+register_toolchains(
+    "//:apache_thrift_toolchain",
+    "//:apache_cc_thrift_toolchain",
+)

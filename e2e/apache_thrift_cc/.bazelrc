@@ -1,0 +1,2 @@
+# @thrift//:thrift builds with -std=c++20; match it for generated C++ and tests.
+common --cxxopt=-std=c++20

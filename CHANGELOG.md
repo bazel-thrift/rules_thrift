@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### C++ rules and aspect (`@rules_thrift//cc:defs.bzl`)
+
+- When `cc_thrift_toolchain.include_prefix_option` is empty (as with Apache Thrift's `cpp` generator), `cc_thrift_library` now adds each generated output directory to `system_includes` so flat `#include "<dep>_types.h"` directives resolve across transitive `thrift_library` packages, and `ThriftCcValidateIncludePaths` detects bare header basename collisions across packages. Toolchains with a non-empty `include_prefix_option` (such as `fbthrift`) are unchanged.
+
 ### Java rules and aspect (`@rules_thrift//java:defs.bzl`)
 
 - `java_thrift_library`, `java_thrift_library_rule`, `java_thrift_aspect`, `default_java_thrift_aspect`, `java_thrift_toolchain`, `JavaThriftInfo` and `JavaThriftToolchainInfo`, generating and compiling Java per `thrift_library` via `rules_java` (8.6.1+) with no C++ tool added to the build (`e2e/java` tests Apache Thrift 0.22.0 with `libthrift`).
