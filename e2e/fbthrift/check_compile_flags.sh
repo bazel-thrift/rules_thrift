@@ -4,6 +4,7 @@ bazel_command=${BAZEL:-bazel}
 run=$(date +%s)
 
 if ! output=$($bazel_command build -s \
+  --build_metadata=GRAPH_WORKSPACE=rules_thrift-e2e-fbthrift \
   --platform_suffix=rules_thrift_flag_check \
   --copt=-DRULES_THRIFT_COPT_MARKER \
   --cxxopt=-DRULES_THRIFT_CXXOPT_MARKER \

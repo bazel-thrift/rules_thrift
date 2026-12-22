@@ -49,49 +49,50 @@ $bazel_command build --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_
 
 TMPERR="$(mktemp)"
 trap 'rm -f "$TMPERR"' EXIT
-if $bazel_command build //:cross_tree_collision_validated 2>"$TMPERR"; then
+probe=--build_metadata=FERRIS_PROBE=expect_failures
+if $bazel_command build "$probe" //:cross_tree_collision_validated 2>"$TMPERR"; then
   echo "ERROR: expected cross_tree_collision_validated to fail" >&2
   exit 1
 fi
 grep -q "both generate acme/dup/" "$TMPERR"
 
-if $bazel_command build //:missing_dep_py 2>"$TMPERR"; then
+if $bazel_command build "$probe" //:missing_dep_py 2>"$TMPERR"; then
   echo "ERROR: expected missing_dep_py to fail" >&2
   exit 1
 fi
 grep -q "^//:missing_dep_py requires a py_thrift_library covering //schemas:common in deps\.$" "$TMPERR"
 
-if $bazel_command build --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect --output_groups=+_validation //:cross_tree_collision_test 2>"$TMPERR"; then
+if $bazel_command build "$probe" --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect --output_groups=+_validation //:cross_tree_collision_test 2>"$TMPERR"; then
   echo "ERROR: expected py_thrift_closure_aspect to catch cross_tree_collision_test" >&2
   exit 1
 fi
 grep -q "both generate acme/dup/" "$TMPERR"
 
-if $bazel_command build --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect --output_groups=+_validation //:parent_shadows_child_empty_init_test 2>"$TMPERR"; then
+if $bazel_command build "$probe" --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect --output_groups=+_validation //:parent_shadows_child_empty_init_test 2>"$TMPERR"; then
   echo "ERROR: expected py_thrift_closure_aspect to catch parent_shadows_child_empty_init_test" >&2
   exit 1
 fi
 grep -q "shadows .*under acme/" "$TMPERR"
 
-if $bazel_command test //:collision_closure_test 2>"$TMPERR"; then
+if $bazel_command test "$probe" //:collision_closure_test 2>"$TMPERR"; then
   echo "ERROR: expected collision_closure_test to fail" >&2
   exit 1
 fi
 grep -q "both generate acme/dup/" "$TMPERR"
 
-if $bazel_command test //:shadow_closure_test 2>"$TMPERR"; then
+if $bazel_command test "$probe" //:shadow_closure_test 2>"$TMPERR"; then
   echo "ERROR: expected shadow_closure_test to fail" >&2
   exit 1
 fi
 grep -q "shadows .*under acme/" "$TMPERR"
 
-if $bazel_command test //:gen_src_helper_closure_test 2>"$TMPERR"; then
+if $bazel_command test "$probe" //:gen_src_helper_closure_test 2>"$TMPERR"; then
   echo "ERROR: expected gen_src_helper_closure_test to fail" >&2
   exit 1
 fi
 grep -q "both generate acme/dup/" "$TMPERR"
 
-if $bazel_command build --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect --output_groups=+_validation //:helper_with_gen_src 2>"$TMPERR"; then
+if $bazel_command build "$probe" --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect --output_groups=+_validation //:helper_with_gen_src 2>"$TMPERR"; then
   echo "ERROR: expected py_thrift_closure_aspect to catch helper_with_gen_src" >&2
   exit 1
 fi

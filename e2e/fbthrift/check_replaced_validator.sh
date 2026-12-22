@@ -6,7 +6,7 @@ suffix=--platform_suffix=rules_thrift_validator_check
 download=--remote_download_outputs=all
 target=//amb:user_archives
 
-if ! output=$($bazel_command build "$replaced" "$suffix" "$download" "$target" 2>&1); then
+if ! output=$($bazel_command build --build_metadata=GRAPH_WORKSPACE=rules_thrift-e2e-fbthrift "$replaced" "$suffix" "$download" "$target" 2>&1); then
   printf '%s\n%s fails with the permissive validator, so another validator ran\n' "$output" "$target"
   exit 1
 fi

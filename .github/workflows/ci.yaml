@@ -12,6 +12,7 @@ permissions:
   contents: read
 jobs:
   test:
+    name: test-${{ matrix.os }}-${{ matrix.bazel }}
     permissions:
       contents: read
       id-token: write
@@ -41,11 +42,11 @@ jobs:
         with:
           repository-cache: true
       - id: ferris
-        uses: ferrisbuild/ferrisbuild/github/setup@eabd5e32e283bc92999fd0291874963346a0d7d7 # v4.0.0
+        uses: ferrisbuild/ferrisbuild/github/setup@992c03fe7cc411aed20572114d9e086ff3358dcf # v4.2.1
         with:
           tenant: gh-rules-thrift
-          version: v4.0.0
-          sha256: ${{ matrix.os == 'macos-latest' && 'cf46d6dc8107744e4d9fc5657c27dea326bd86af83197033fb78582daf5c53bd' || 'ad67e33d263e0df0a40c921cf6e6bb391f642caf53dcd5c7d75ffed091aeedf9' }}
+          version: v4.2.1
+          sha256: ${{ matrix.os == 'macos-latest' && 'e330fe052eb9714a5910541199511156a4d77c18bb54c488bf66842ddf237b4d' || 'e4160b73449f63920ee95376c63ed162ae5e6854940dad49904ff7fb7bb3c6e5' }}
           bes: true
           remote-cache: true
           remote-execution: false
@@ -58,12 +59,12 @@ jobs:
             echo "build --noremote_upload_local_results" >> "${{ steps.ferris.outputs.bazelrc }}"
           fi
       - name: rules_thrift
-        run: bazel --bazelrc="${{ github.workspace }}/.bazelrc.ferris" test ${{ matrix.config }} //...
+        run: bazel --bazelrc="${{ github.workspace }}/.bazelrc.ferris" test ${{ matrix.config }} --build_metadata=GRAPH_WORKSPACE=rules_thrift //...
       - name: release archive consumer
         run: BAZEL="bazel --bazelrc=${{ github.workspace }}/.bazelrc.ferris" sh tests/release_archive_test.sh
       - name: e2e/fbthrift
         working-directory: e2e/fbthrift
-        run: bazel --bazelrc="${{ github.workspace }}/.bazelrc.ferris" test //...
+        run: bazel --bazelrc="${{ github.workspace }}/.bazelrc.ferris" test --build_metadata=GRAPH_WORKSPACE=rules_thrift-e2e-fbthrift //...
       - name: ambiguous include and header paths
         working-directory: e2e/fbthrift
         run: BAZEL="bazel --bazelrc=${{ github.workspace }}/.bazelrc.ferris" sh expect_failures.sh
@@ -98,7 +99,56 @@ jobs:
         working-directory: gazelle
         env:
           USE_BAZEL_VERSION: ${{ matrix.gazelle_bazel }}
-        run: bazel --bazelrc="${{ github.workspace }}/.bazelrc.ferris" test //...
+        run: bazel --bazelrc="${{ github.workspace }}/.bazelrc.ferris" test --build_metadata=GRAPH_WORKSPACE=rules_thrift-gazelle //...
+  graph:
+    name: graph
+    needs: test
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    env:
+      USE_BAZEL_VERSION: "8.x"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
+        with:
+          repository-cache: true
+      - id: ferris_root
+        uses: ferrisbuild/ferrisbuild/github/setup@992c03fe7cc411aed20572114d9e086ff3358dcf # v4.2.1
+        with:
+          tenant: gh-rules-thrift
+          version: v4.2.1
+          sha256: e4160b73449f63920ee95376c63ed162ae5e6854940dad49904ff7fb7bb3c6e5
+          bes: false
+          remote-cache: false
+          remote-execution: false
+          graph: true
+          workspace: rules_thrift
+          dir: .
+      - uses: ferrisbuild/ferrisbuild/github/setup@992c03fe7cc411aed20572114d9e086ff3358dcf # v4.2.1
+        with:
+          tenant: gh-rules-thrift
+          ferris-cli: ${{ steps.ferris_root.outputs.ferris-cli }}
+          bes: false
+          remote-cache: false
+          remote-execution: false
+          graph: true
+          workspace: rules_thrift-e2e-fbthrift
+          dir: e2e/fbthrift
+      - uses: ferrisbuild/ferrisbuild/github/setup@992c03fe7cc411aed20572114d9e086ff3358dcf # v4.2.1
+        with:
+          tenant: gh-rules-thrift
+          ferris-cli: ${{ steps.ferris_root.outputs.ferris-cli }}
+          bes: false
+          remote-cache: false
+          remote-execution: false
+          graph: true
+          workspace: rules_thrift-gazelle
+          dir: gazelle
   buildifier:
     runs-on: ubuntu-latest
     steps:
