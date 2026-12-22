@@ -5,7 +5,7 @@ bazel_command=${BAZEL:-bazel}
 expect_failure() {
   target=$1
   shift
-  if output=$($bazel_command build "$target" 2>&1); then
+  if output=$($bazel_command build --build_metadata=FERRIS_PROBE=expect_failures "$target" 2>&1); then
     printf '%s built, but two of its thrift libraries generate the same Java class\n' "$target"
     exit 1
   fi

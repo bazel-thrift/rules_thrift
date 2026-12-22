@@ -16,8 +16,9 @@ expect_collision() {
   fi
 }
 
-expect_collision $bazel_command build //:collision_closure_test
+expect_collision $bazel_command build --build_metadata=FERRIS_PROBE=expect_failures //:collision_closure_test
 expect_collision $bazel_command build \
+  --build_metadata=FERRIS_PROBE=expect_failures \
   --aspects=@rules_thrift//python:defs.bzl%py_thrift_closure_aspect \
   --output_groups=+_validation \
   //:collision_consumer

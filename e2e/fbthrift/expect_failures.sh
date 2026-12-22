@@ -5,7 +5,7 @@ bazel_command=${BAZEL:-bazel}
 expect_failure() {
   target=$1
   shift
-  if output=$($bazel_command build "$target" 2>&1); then
+  if output=$($bazel_command build --build_metadata=GRAPH_WORKSPACE=rules_thrift-e2e-fbthrift --build_metadata=FERRIS_PROBE=expect_failures "$target" 2>&1); then
     printf '%s built, but two of its .thrift files share an include path or a header path\n' "$target"
     exit 1
   fi
@@ -18,7 +18,7 @@ expect_failure() {
         ;;
     esac
   done
-  if ! output=$($bazel_command build --norun_validations "$target" 2>&1); then
+  if ! output=$($bazel_command build --build_metadata=GRAPH_WORKSPACE=rules_thrift-e2e-fbthrift --norun_validations "$target" 2>&1); then
     printf '%s\n%s fails even with --norun_validations\n' "$output" "$target"
     exit 1
   fi
