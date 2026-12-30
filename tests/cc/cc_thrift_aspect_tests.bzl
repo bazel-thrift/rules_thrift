@@ -135,6 +135,47 @@ def _test_apache_shaped_toolchain_impl(env, target):
         "/bin/tests/cc/_cc_thrift_cc/test_apache_shaped_toolchain_subject/default/gen/tests/cc/gen-cpp",
     ))
     action.argv().not_contains_predicate(matching.str_matches("*mstch_cpp2*"))
+    includes = target[CcThriftInfo].cc_info.compilation_context.system_includes.to_list()
+    env.expect.that_collection(includes).contains_predicate(matching.str_endswith(
+        "/bin/tests/cc/_cc_thrift_cc/test_apache_shaped_toolchain_subject/default/gen",
+    ))
+    env.expect.that_collection(includes).contains_predicate(matching.str_endswith(
+        "/bin/tests/cc/_cc_thrift_cc/test_apache_shaped_toolchain_subject/default/gen/tests/cc/gen-cpp",
+    ))
+    validation = env.expect.that_target(target).action_named("ThriftCcValidateIncludePaths").actual.argv
+    pairs = validation[validation.index("--headers") + 1:]
+    stems = [pairs[index] for index in range(0, len(pairs), 2)]
+    env.expect.that_collection(stems).contains_exactly(["tests/cc/gen-cpp/default", "default"])
+
+def _test_apache_bare_header_clash_across_packages(name):
+    util.helper_target(
+        cc_thrift_library,
+        name = name + "_subject",
+        deps = [
+            "//tests/cc/clash_a:common_prefixed_thrift",
+            "//tests/cc/clash_b:common_prefixed_thrift",
+        ],
+    )
+    _aspect_test(
+        name,
+        _test_apache_bare_header_clash_across_packages_impl,
+        name + "_subject",
+        _APACHE_SHAPED_TOOLCHAINS,
+    )
+
+def _test_apache_bare_header_clash_across_packages_impl(env, target):
+    argv = env.expect.that_target(target).action_named("ThriftCcValidateIncludePaths").actual.argv
+    pairs = argv[argv.index("--headers") + 1:]
+    owners = {}
+    for index in range(0, len(pairs), 2):
+        owners.setdefault(pairs[index], []).append(pairs[index + 1])
+    shared = {stem: sorted(labels) for stem, labels in owners.items() if len(labels) > 1}
+    env.expect.that_dict(shared).contains_exactly({
+        "common": [
+            str(Label("//tests/cc/clash_a:common_prefixed_thrift")),
+            str(Label("//tests/cc/clash_b:common_prefixed_thrift")),
+        ],
+    })
 
 def _test_generation_action(name):
     util.helper_target(thrift_library, name = name + "_subject", srcs = ["default.thrift"])
@@ -635,6 +676,7 @@ def cc_thrift_aspect_test_suite(name):
             _test_root_package,
             _test_repository_root_prefix,
             _test_apache_shaped_toolchain,
+            _test_apache_bare_header_clash_across_packages,
             _test_generation_action,
             _test_providers,
             _test_output_group,

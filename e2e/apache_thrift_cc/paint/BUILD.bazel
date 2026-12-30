@@ -1,0 +1,15 @@
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_library")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "brush_thrift",
+    srcs = ["brush.thrift"],
+    strip_include_prefix = ".",
+    deps = ["//colors:palette_thrift"],
+)
+
+cc_thrift_library(
+    name = "brush_cc_thrift",
+    visibility = ["//cc:__pkg__"],
+    deps = [":brush_thrift"],
+)

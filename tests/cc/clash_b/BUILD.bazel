@@ -6,3 +6,9 @@ thrift_library(
     strip_include_prefix = ".",
     visibility = ["//tests/cc:__pkg__"],
 )
+
+thrift_library(
+    name = "common_prefixed_thrift",
+    srcs = ["common.thrift"],
+    visibility = ["//tests/cc:__pkg__"],
+)

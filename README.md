@@ -221,6 +221,27 @@ cc_thrift_toolchain(
 )
 ```
 
+For Apache Thrift C++ using the BCR `thrift` module (`@thrift//:thrift`), `e2e/apache_thrift_cc`
+registers the Apache Thrift compiler with `generator = "cpp"`, `generator_options = ["no_skeleton"]`,
+`include_prefix_option = ""`, and `output_dir = "gen-cpp"`:
+
+```starlark
+cc_thrift_toolchain(
+    name = "apache_cc",
+    generator = "cpp",
+    generator_options = ["no_skeleton"],
+    include_prefix_option = "",
+    output_dir = "gen-cpp",
+    runtime = ["@thrift//:thrift"],
+)
+```
+
+When `include_prefix_option` is empty, each generated output directory is also added to
+`system_includes` so Apache Thrift's bare `#include "<dep>_types.h"` directives resolve across
+transitive `thrift_library` dependencies, while consumer code still includes headers at
+`<prefix>/<output_dir>/<file>` and `ThriftCcValidateIncludePaths` checks both qualified and bare
+header basenames for collisions.
+
 `cc_thrift_toolchain` also takes `include_path_validator`, the tool of the include path check.
 Its default, `@rules_thrift//cc/private:validate_include_paths`, is a small C++ program built
 for the execution platform, so that platform needs a C++ toolchain. Where it has none, for

@@ -1,0 +1,57 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_library")
+
+cc_thrift_library(
+    name = "shapes_cc_thrift",
+    deps = ["//idl:shapes_thrift"],
+)
+
+cc_test(
+    name = "shapes_test",
+    srcs = ["shapes_test.cc"],
+    deps = [
+        ":shapes_cc_thrift",
+        "@googletest//:gtest_main",
+        "@thrift",
+    ],
+)
+
+cc_test(
+    name = "root_package_test",
+    srcs = ["root_package_test.cc"],
+    deps = [
+        "//:root_badge_cc_thrift",
+        "@googletest//:gtest_main",
+        "@thrift",
+    ],
+)
+
+cc_test(
+    name = "bare_include_test",
+    srcs = ["bare_include_test.cc"],
+    deps = [
+        "//paint:brush_cc_thrift",
+        "@googletest//:gtest_main",
+        "@thrift",
+    ],
+)
+
+cc_test(
+    name = "hint_test",
+    srcs = ["hint_test.cc"],
+    deps = [
+        "//units:distance_cc_thrift",
+        "@googletest//:gtest_main",
+        "@thrift",
+    ],
+)
+
+cc_test(
+    name = "include_prefix_test",
+    srcs = ["include_prefix_test.cc"],
+    deps = [
+        "//prefixed:stroke_cc_thrift",
+        "@googletest//:gtest_main",
+        "@thrift",
+    ],
+)

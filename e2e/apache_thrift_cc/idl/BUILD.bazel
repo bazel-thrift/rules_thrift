@@ -1,0 +1,22 @@
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "common_thrift",
+    srcs = ["common.thrift"],
+    strip_include_prefix = "/",
+    visibility = ["//visibility:public"],
+)
+
+thrift_library(
+    name = "shapes_thrift",
+    srcs = ["shapes.thrift"],
+    strip_include_prefix = "/",
+    visibility = ["//visibility:public"],
+    deps = [":common_thrift"],
+)
+
+thrift_library(
+    name = "ext_clash_thrift",
+    srcs = ["ext_clash.thrift"],
+    visibility = ["//amb:__pkg__"],
+)

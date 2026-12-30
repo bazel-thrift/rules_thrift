@@ -86,10 +86,12 @@ def _generate(ctx, thrift, cc_thrift, info, src, include_prefix):
         mnemonic = "ThriftCcGen",
         progress_message = "Generating C++ from %{label} " + src.short_path,
     )
+    bare_stem = paths.replace_extension(src.basename, "")
     return struct(
         tree = out_tree,
         include_dir = include_dir,
-        header_stem = paths.join(include_relative, paths.replace_extension(src.basename, "")),
+        header_stem = paths.join(include_relative, bare_stem),
+        bare_stem = bare_stem,
     )
 
 def _thrift_deps(target, ctx):
@@ -160,6 +162,11 @@ def _cc_thrift_aspect_impl(target, ctx):
         requested_features = ctx.features,
         unsupported_features = ctx.disabled_features,
     )
+    system_includes = [output.include_dir for output in generated]
+    if not cc_thrift.include_prefix_option:
+        for output in generated:
+            if output.tree.path != output.include_dir:
+                system_includes.append(output.tree.path)
     compilation_context, compilation_outputs = cc_common.compile(
         name = "%s/%s" % (_output_dir(ctx), ctx.label.name),
         actions = ctx.actions,
@@ -167,7 +174,7 @@ def _cc_thrift_aspect_impl(target, ctx):
         cc_toolchain = cc_toolchain,
         srcs = [output.tree for output in generated],
         public_hdrs = [output.tree for output in generated],
-        system_includes = [output.include_dir for output in generated],
+        system_includes = system_includes,
         user_compile_flags = ctx.fragments.cpp.cxxopts + cc_thrift.copts,
         compilation_contexts = [dep.compilation_context for dep in deps],
     )
@@ -186,9 +193,16 @@ def _cc_thrift_aspect_impl(target, ctx):
         [(src.path, str(target.label)) for src in info.direct_sources],
         transitive = [dep[_ThriftSourcesInfo].sources for dep in thrift_deps],
     )
+    direct_headers = [(output.header_stem, str(ctx.label)) for output in generated]
+    if not cc_thrift.include_prefix_option:
+        direct_headers = direct_headers + [
+            (output.bare_stem, str(ctx.label))
+            for output in generated
+            if output.bare_stem != output.header_stem
+        ]
     headers = _GeneratedHeadersInfo(
         headers = depset(
-            [(output.header_stem, str(ctx.label)) for output in generated],
+            direct_headers,
             transitive = [dep[_GeneratedHeadersInfo].headers for dep in thrift_deps],
         ),
         cc_thrift_toolchain_type = ctx.attr._cc_thrift_toolchain_type.label,

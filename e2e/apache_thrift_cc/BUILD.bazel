@@ -1,0 +1,45 @@
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_library", "cc_thrift_toolchain")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library", "thrift_toolchain")
+
+thrift_toolchain(
+    name = "apache_thrift",
+    compiler = "@apache_thrift_compiler//:thrift",
+)
+
+toolchain(
+    name = "apache_thrift_toolchain",
+    toolchain = ":apache_thrift",
+    toolchain_type = "@rules_thrift//thrift:toolchain_type",
+)
+
+cc_thrift_toolchain(
+    name = "apache_cc",
+    generator = "cpp",
+    generator_options = ["no_skeleton"],
+    include_prefix_option = "",
+    output_dir = "gen-cpp",
+    runtime = ["@thrift//:thrift"],
+)
+
+toolchain(
+    name = "apache_cc_thrift_toolchain",
+    toolchain = ":apache_cc",
+    toolchain_type = "@rules_thrift//cc:toolchain_type",
+)
+
+thrift_library(
+    name = "root_label_thrift",
+    srcs = ["root_label.thrift"],
+)
+
+thrift_library(
+    name = "root_badge_thrift",
+    srcs = ["root_badge.thrift"],
+    deps = [":root_label_thrift"],
+)
+
+cc_thrift_library(
+    name = "root_badge_cc_thrift",
+    visibility = ["//cc:__pkg__"],
+    deps = [":root_badge_thrift"],
+)

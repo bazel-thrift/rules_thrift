@@ -81,7 +81,7 @@ Declares C++ code generation. Register it with a toolchain() of type @rules_thri
 | <a id="cc_thrift_toolchain-generator"></a>generator |  The compiler's --gen name.   | String | optional |  `"mstch_cpp2"`  |
 | <a id="cc_thrift_toolchain-generator_options"></a>generator_options |  Generator options for every library, for example process_in_event_base.   | List of strings | optional |  `[]`  |
 | <a id="cc_thrift_toolchain-include_path_validator"></a>include_path_validator |  Checks that no include path names two .thrift files and that no two libraries generate the same header paths. The default builds from source with the C++ toolchain of the execution platform; set a prebuilt one where there is none. It runs as <tool> <output> <param file>, see the README.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@rules_thrift//cc/private:validate_include_paths"`  |
-| <a id="cc_thrift_toolchain-include_prefix_option"></a>include_prefix_option |  The generator option for header include paths; {prefix} is the header prefix of the .thrift file, see cc_thrift_library.   | String | optional |  `"include_prefix={prefix}"`  |
+| <a id="cc_thrift_toolchain-include_prefix_option"></a>include_prefix_option |  The generator option for header include paths; {prefix} is the header prefix of the .thrift file, see cc_thrift_library. When empty (for example Apache Thrift cpp without include_prefix), each generated output directory is also added to system_includes so bare generated #include directives resolve, and bare header basenames are checked for collisions.   | String | optional |  `"include_prefix={prefix}"`  |
 | <a id="cc_thrift_toolchain-output_dir"></a>output_dir |  Generated headers are included as <prefix>/<output_dir>/<file>.   | String | optional |  `"gen-cpp2"`  |
 | <a id="cc_thrift_toolchain-runtime"></a>runtime |  The libraries the generated code uses, such as @fbthrift//:protocol.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
 
@@ -153,7 +153,7 @@ How to generate and compile C++ from thrift.
 | :------------- | :------------- |
 | <a id="CcThriftToolchainInfo-generator"></a>generator |  str: the compiler's --gen name, for example mstch_cpp2.    |
 | <a id="CcThriftToolchainInfo-generator_options"></a>generator_options |  list[str]: options for every library, before its own generator_options.    |
-| <a id="CcThriftToolchainInfo-include_prefix_option"></a>include_prefix_option |  str: the generator option that makes generated code include headers as <prefix>/<output_dir>/<file>, with {prefix} replaced. Empty when the generator needs none.    |
+| <a id="CcThriftToolchainInfo-include_prefix_option"></a>include_prefix_option |  str: the generator option that makes generated code include headers as <prefix>/<output_dir>/<file>, with {prefix} replaced. When empty, each generated output directory is also added to system_includes so bare generated #include directives resolve, and bare header basenames are checked for collisions.    |
 | <a id="CcThriftToolchainInfo-output_dir"></a>output_dir |  str: the directory, under the package, that headers are included from.    |
 | <a id="CcThriftToolchainInfo-runtime"></a>runtime |  CcInfo: what the generated code links against.    |
 | <a id="CcThriftToolchainInfo-copts"></a>copts |  list[str]: compile flags for the generated sources.    |

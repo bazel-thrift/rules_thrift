@@ -1,0 +1,72 @@
+load("@rules_thrift//cc:defs.bzl", "cc_thrift_library")
+load("@rules_thrift//thrift:defs.bzl", "thrift_library")
+
+thrift_library(
+    name = "left_thrift",
+    srcs = ["left/sub/shared.thrift"],
+    strip_include_prefix = "left",
+)
+
+thrift_library(
+    name = "right_thrift",
+    srcs = ["right/sub/shared.thrift"],
+    strip_include_prefix = "right",
+)
+
+thrift_library(
+    name = "user_thrift",
+    srcs = ["user.thrift"],
+    deps = [
+        ":left_thrift",
+        ":right_thrift",
+    ],
+)
+
+cc_thrift_library(
+    name = "user_cc",
+    tags = ["manual"],
+    deps = [":user_thrift"],
+)
+
+cc_thrift_library(
+    name = "left_and_right_cc",
+    tags = ["manual"],
+    deps = [
+        ":left_thrift",
+        ":right_thrift",
+    ],
+)
+
+thrift_library(
+    name = "pkg_a_dup_thrift",
+    srcs = ["pkg_a/dup.thrift"],
+)
+
+thrift_library(
+    name = "pkg_b_dup_thrift",
+    srcs = ["pkg_b/dup.thrift"],
+)
+
+cc_thrift_library(
+    name = "dup_basename_cc",
+    tags = ["manual"],
+    deps = [
+        ":pkg_a_dup_thrift",
+        ":pkg_b_dup_thrift",
+    ],
+)
+
+thrift_library(
+    name = "external_user_thrift",
+    srcs = ["external_user.thrift"],
+    deps = [
+        "//idl:ext_clash_thrift",
+        "@ext_idl//idl:ext_clash_thrift",
+    ],
+)
+
+cc_thrift_library(
+    name = "external_user_cc",
+    tags = ["manual"],
+    deps = [":external_user_thrift"],
+)

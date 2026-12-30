@@ -34,7 +34,7 @@ CcThriftToolchainInfo = provider(
     fields = {
         "generator": "str: the compiler's --gen name, for example mstch_cpp2.",
         "generator_options": "list[str]: options for every library, before its own generator_options.",
-        "include_prefix_option": "str: the generator option that makes generated code include headers as <prefix>/<output_dir>/<file>, with {prefix} replaced. Empty when the generator needs none.",
+        "include_prefix_option": "str: the generator option that makes generated code include headers as <prefix>/<output_dir>/<file>, with {prefix} replaced. When empty, each generated output directory is also added to system_includes so bare generated #include directives resolve, and bare header basenames are checked for collisions.",
         "output_dir": "str: the directory, under the package, that headers are included from.",
         "runtime": "CcInfo: what the generated code links against.",
         "copts": "list[str]: compile flags for the generated sources.",
